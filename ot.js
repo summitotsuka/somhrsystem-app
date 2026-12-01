@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.OT_JS_VERSION = '8.59.0';
+window.OT_JS_VERSION = '8.60.0';
 
 /* ═══════════════════════════════════════════════════════════════
  *  ot.js — Frontend ระบบ OT (SOM HR System)
@@ -18,6 +18,11 @@ const OT = {
   isHR: false,
   currentReject: null,
   teamAt: 0,        // เวลาที่โหลดรายชื่อทีมล่าสุด (ms)
+
+  // ── ตัวกรองฝ่าย/ประเภทค่าใช้จ่าย/แผนก ในหน้ารายงาน (8.60.0) ──
+  //  ⚠️ fil เป็นสถานะระดับหน้า → ต้องถูกล้างใน loadOTReport() ด้วย (บทเรียนข้อ 66)
+  seesAll: false,   // 🔑 มาจากหลังบ้าน (team_for) ไม่คิดเองที่นี่
+  fil: { ฝ่าย: {}, ประเภท: {}, แผนก: {} },
 };
 
 // ── โหลดรายชื่อทีม (แคชไว้ใช้ซ้ำ) ──────────────────────────────
@@ -32,7 +37,12 @@ function otClearTeamCache() { OT.teamAt = 0; }
 function otFetchTeam(onOk, onErr) {
   // ยังไม่หมดอายุ → ตอบทันที ไม่ต้องรอ server
   if (OT.teamAt && (Date.now() - OT.teamAt) < OT_TEAM_TTL_MS) {
-    onOk({ success: true, team: OT.team, isApprover: OT.isApprover, isHR: OT.isHR, myShift: OT.myShift });
+    // 🔑🔑 ต้องส่ง seesAll กลับไปด้วย
+    //    🚫 ถ้าลืม: เข้าหน้าครั้งแรกชิปขึ้น (ตอบจาก server) แต่ครั้งที่สอง
+    //       ภายใน 10 นาทีจะตอบจากแคชที่ไม่มี seesAll → ชิปหายไปเฉย ๆ
+    //       เป็นอาการ "เดี๋ยวมีเดี๋ยวไม่มี" ที่หาสาเหตุยากมาก
+    onOk({ success: true, team: OT.team, isApprover: OT.isApprover, isHR: OT.isHR,
+           seesAll: OT.seesAll, myShift: OT.myShift });
     return;
   }
   if (_otTeamPending) { _otTeamPending.push({ ok: onOk, err: onErr }); return; }
@@ -45,6 +55,8 @@ function otFetchTeam(onOk, onErr) {
         OT.team = r.team || [];
         OT.isApprover = !!r.isApprover;
         OT.isHR = !!r.isHR;
+        // 🔑 หลังบ้านรุ่นเก่าไม่ส่ง seesAll → ได้ false → ไม่วาดชิป (ปลอดภัย)
+        OT.seesAll = !!r.seesAll;
         OT.myShift = r.myShift || OT.myShift || 'A';
         OT.teamAt = Date.now();
       }
@@ -737,6 +749,10 @@ function otCancelByApproverAction(reqId, btn) {
 
 // ════════ รายงาน OT ════════
 function loadOTReport() {
+  // ⚠️⚠️ ล้างตัวกรองฝ่าย/ประเภท/แผนกทุกครั้งที่เข้าหน้า — บทเรียนข้อ 66
+  //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอรายงานที่กรองไว้โดยไม่เห็นว่ากรองอยู่
+  OT.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
+
   // ประเภทลงตัวกรอง
   const typeSel = document.getElementById('otr-f-type');
   if (typeSel) {
@@ -756,7 +772,11 @@ function loadOTReport() {
   if (sel) sel.innerHTML = '<option value="">กำลังโหลด...</option>';
   otFetchTeam(
     r => {
-      if (r && r.success) { OT.reportCanVoid = !!r.isHR; otFillReportDropdown(r.team || []); }
+      if (r && r.success) {
+        OT.reportCanVoid = !!r.isHR;
+        OT.seesAll = !!r.seesAll;
+        otFillReportDropdown(r.team || []);
+      }
       else if (sel) sel.innerHTML = '<option value="">เลือกชื่อพนักงาน</option>';
     },
     () => { if (sel) sel.innerHTML = '<option value="">เลือกชื่อพนักงาน</option>'; }
@@ -766,16 +786,67 @@ function loadOTReport() {
   if (box) box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">เลือกเงื่อนไขแล้วกด “ค้นหา”</div>';
 }
 
+/** ชิปเปลี่ยน → เติม dropdown ใหม่ (รายชื่ออยู่ในมือแล้ว ไม่ถามเซิร์ฟเวอร์) */
+function otFilChanged() { otFillReportDropdown(OT.team); }
+
+function otDeptNone() {
+  OT.fil.แผนก = {};
+  otFillReportDropdown(OT.team);
+}
+
 function otFillReportDropdown(list) {
   const sel = document.getElementById('otr-f-emp');
   if (!sel) return;
   const people = Array.isArray(list) ? list : [];
+
+  // ── ชิปฝ่าย/ประเภท/แผนก — วาดเฉพาะคนที่เห็นพนักงานทุกคน ──
+  //  🔑 เหตุผลเดียวกับหน้ารายงานการลา (ED เสนอ 27 พ.ย. 2569)
+  const มีชิป = filวาดการ์ด('otr', OT.seesAll && people.length > 1, otDeptNone);
+  let ผลกรอง = { ผ่าน: people, ตัดออก: 0, ใช้ตัวกรอง: false };
+  if (มีชิป) {
+    ผลกรอง = filคัด(people, OT.fil);
+    filวาดชิป('otr', people, OT.fil, otFilChanged);
+    filบอกผล('otr-fil-note', ผลกรอง);
+  }
+
   const wrap = sel.parentElement;
   if (people.length <= 1) { if (wrap) wrap.style.display = 'none'; return; }
   if (wrap) wrap.style.display = '';
   const cur = sel.value;
-  sel.innerHTML = '<option value="">ทุกคน</option>' + people.map(m => `<option value="${otEsc(m.id)}">${otEsc(m.name || m.id)} (${otEsc(m.id)})</option>`).join('');
+
+  // ── 🔑 "เลือกคนเดียวไว้ มีชิปเพิ่ม → คนเดียวชนะ" (ED ตัดสิน 27 พ.ย. 2569) ──
+  //   🚫 ถ้าตัวเลือกที่เลือกไว้หายจาก <select> เบราว์เซอร์จะเด้งกลับเป็น "ทุกคน"
+  //      เงียบ ๆ แล้วได้รายงานทุกคนทั้งที่เพิ่งเลือกคนเดียวไว้
+  let แสดง = ผลกรอง.ผ่าน;
+  let หลุด = null;
+  if (cur && !แสดง.some(m => String(m.id) === cur)) {
+    หลุด = people.filter(m => String(m.id) === cur)[0] || null;
+    if (หลุด) แสดง = [หลุด].concat(แสดง);
+  }
+
+  sel.innerHTML = '<option value="">' +
+      (ผลกรอง.ใช้ตัวกรอง
+        ? 'ทุกคนที่ตัวกรองเหลือไว้ (' + ผลกรอง.ผ่าน.length + ' คน)'
+        : 'ทุกคน') + '</option>' +
+    แสดง.map(m => {
+      const ป้าย = (หลุด && String(m.id) === cur) ? ' — ไม่ตรงตัวกรอง' : '';
+      return `<option value="${otEsc(m.id)}">${otEsc(m.name || m.id)} (${otEsc(m.id)})${otEsc(ป้าย)}</option>`;
+    }).join('');
   if (cur) sel.value = cur;
+
+  // ⚠️ ต่อท้ายข้อความของ filบอกผล ไม่เขียนทับ — สองเรื่องต้องเห็นพร้อมกัน
+  if (มีชิป && cur) {
+    const หมาย = document.getElementById('otr-fil-note');
+    if (หมาย) {
+      หมาย.innerHTML +=
+        '<br><span style="color:var(--ac);font-weight:600">เลือกชื่อไว้ 1 คน — ' +
+        'รายงานจะใช้คนนี้คนเดียว ตัวกรองฝ่าย/ประเภท/แผนกไม่มีผล</span>' +
+        (หลุด ? '<br><span style="color:#b45309">⚠️ คนที่เลือกไว้ไม่ตรงกับตัวกรอง</span>' : '');
+    }
+  }
+
+  const ปุ่ม = document.getElementById('otr-search');
+  if (ปุ่ม) ปุ่ม.disabled = (!cur && ผลกรอง.ใช้ตัวกรอง && ผลกรอง.ผ่าน.length === 0);
 }
 
 /** เปลี่ยนสถานะใบในรายงานที่ถืออยู่เป็น "ถูกยกเลิก" แล้ววาดใหม่ (ไม่ถามเซิร์ฟเวอร์) */
@@ -792,9 +863,29 @@ function runOTReport() {
   const done = btnBusy(document.getElementById('otr-search'), 'กำลังค้นหา...');
   if (!done) return;
   const empVal = document.getElementById('otr-f-emp').value;
+
+  // ── ชื่อที่จะส่งไปให้รายงาน (เหตุผลเต็มอยู่ใน leave.js ที่ runLeaveReport) ──
+  //  🚫🚫 ห้ามส่งอาร์เรย์ว่าง — Edge แปลง [] เป็น null แล้ว ot_report_for
+  //     ตีความว่า "ไม่กรอง = ทุกคน" ซึ่งตรงข้ามกับที่ผู้ใช้สั่ง
+  let otEmpIds = null;
+  if (empVal) {
+    otEmpIds = [empVal];
+  } else if (OT.seesAll) {
+    const ผล = filคัด(OT.team, OT.fil);
+    if (ผล.ใช้ตัวกรอง) {
+      if (ผล.ผ่าน.length === 0) {
+        done();
+        showToast('ตัวกรองฝ่าย/ประเภท/แผนกไม่ตรงกับใครเลย — กรุณาเลือกใหม่');
+        box.innerHTML = '';
+        return;
+      }
+      otEmpIds = ผล.ผ่าน.map(m => String(m.id));
+    }
+  }
+
   gasRun('otGetReport', {
     hrToken: S.hrToken,
-    empIds: empVal ? [empVal] : null,
+    empIds: otEmpIds,
     otType: document.getElementById('otr-f-type').value,
     status: document.getElementById('otr-f-status').value,
     dateFrom: document.getElementById('otr-f-from').value,
@@ -1029,6 +1120,8 @@ function initOTBindings() {
   on('ot-approve-refresh', 'click', loadOTApprovals);
   // รายงาน
   on('otr-search', 'click', runOTReport);
+  // ⚠️ เลือกชื่อแล้วต้องวาดหมายเหตุใหม่ และเปิดปุ่มค้นหากลับมา
+  on('otr-f-emp', 'change', otFilChanged);
   on('otr-back', 'click', () => go(S.role === 'HR' ? 'hr-dash' : 'home'));
   // เมนู HR
   on('hr-menu-ot-approve', 'click', () => go('ot-approve'));

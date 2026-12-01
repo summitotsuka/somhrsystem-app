@@ -2130,6 +2130,8 @@ textarea.inp{resize:vertical;min-height:60px}
     <button class="btn o sm" id="otr-back" style="width:auto;padding:6px 12px">‹ หน้าหลัก</button>
     <h2 style="margin:0;font-size:18px">รายงาน OT</h2>
   </div>
+  <!-- ตัวกรองฝ่าย/ประเภท/แผนก — ขึ้นเฉพาะคนที่เห็นพนักงานทุกคน (ดูเหตุผลที่หน้ารายงานการลา) -->
+  <div id="otr-fil-card"></div>
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;gap:10px;margin-bottom:10px">
       <div style="flex:1"><label class="lbl">พนักงาน</label>
@@ -2281,6 +2283,11 @@ textarea.inp{resize:vertical;min-height:60px}
             ขอบเขตจริงตัดสินที่ emp_scope ในฐานข้อมูล (SQL 80)
             ฝ่ายบุคคลได้ทุกคน · หัวหน้าได้เฉพาะลูกทีม
             ส่งรหัสคนนอกขอบเขตมาก็ไม่ได้ข้อมูล -->
+
+    <!-- ตัวกรองฝ่าย/ประเภท/แผนก — ขึ้นเฉพาะคนที่เห็นพนักงานทุกคน
+         🔑 ชิปหุบรายชื่อในกล่องติ๊กข้างล่าง จึงต้องอยู่ "ก่อน" กล่องนั้น -->
+    <div id="fixr-fil-card"></div>
+
     <div style="margin-bottom:10px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
         <label class="lbl" style="margin:0;flex:1">พนักงาน <span id="fixr-emp-count" style="color:var(--tx3);font-weight:400"></span></label>
@@ -2517,6 +2524,12 @@ textarea.inp{resize:vertical;min-height:60px}
     <button class="btn o sm" id="lvr-back" style="width:auto;padding:6px 12px">‹ หน้าหลัก</button>
     <h2 style="margin:0;font-size:20px">รายงานการลา</h2>
   </div>
+
+  <!-- ตัวกรองฝ่าย/ประเภท/แผนก — ขึ้นเฉพาะคนที่เห็นพนักงานทุกคน
+       🔑 วางไว้ "ก่อน" ช่องเลือกพนักงาน เพราะชิปทำหน้าที่หุบรายชื่อในช่องนั้น
+          ถ้าวางไว้ใต้ปุ่มค้นหา ผู้ใช้จะกดค้นหาไปก่อนที่จะเห็นชิป
+       ⚠️ มาร์กอัปสร้างด้วย filวาดการ์ด() ไม่ได้เขียนไว้ที่นี่ -->
+  <div id="lvr-fil-card"></div>
 
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;gap:10px;margin-bottom:10px">
@@ -3112,7 +3125,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.66.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.67.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -6565,11 +6578,22 @@ function fixApproveRender(box, rows) {
 // ⚠️⚠️ รายชื่อนี้เป็น "ตัวกรอง" ไม่ใช่การให้สิทธิ์
 //    ขอบเขตจริงตัดสินที่ emp_scope ในฐานข้อมูล (SQL 80) ที่เดียว
 //    🚫 ห้ามเอารายชื่อนี้ไปใช้ตัดสินว่าใครเห็นอะไรได้
-var FIXR = { team: [], เลือก: {}, โหลดแล้ว: false };
+var FIXR = { team: [], เลือก: {}, โหลดแล้ว: false,
+             // ⚠️ สองตัวนี้เพิ่มมาพร้อมตัวกรองฝ่าย/ประเภท/แผนก (8.67.0)
+             //    seesAll มาจาก team_for ไม่ได้คิดเองที่นี่
+             fil: { ฝ่าย: {}, ประเภท: {}, แผนก: {} }, seesAll: false };
 
 function loadFixReport() {
   const box = document.getElementById('fixr-result');
   if (box) box.innerHTML = '';
+
+  // ⚠️⚠️ ล้างตัวกรองทุกครั้งที่เข้าหน้า — บทเรียนข้อ 66
+  //    สถานะใหม่ระดับหน้า ต้องถูกใส่ในจุดล้างของหน้านั้นพร้อมกันเสมอ
+  //    🚫 ถ้าไม่ล้าง ผู้ใช้จะกลับเข้ามาเจอรายงานที่กรองไว้โดยไม่รู้ตัว
+  //       แล้วสรุปว่า "ข้อมูลหาย" — เสียเวลาไล่หาสาเหตุทั้งวัน (เคส 602351)
+  //    ⚠️ FIXR.เลือก ยังไม่ล้าง เพราะเป็นพฤติกรรมเดิมของหน้านี้
+  //       ไม่เปลี่ยนของที่ใช้ได้อยู่โดยไม่ได้ขอ — แต่บอก ED ไว้ว่ามีจุดนี้
+  FIXR.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
 
   // ⚠️ โหลดรายชื่อครั้งเดียว ไม่โหลดซ้ำทุกครั้งที่เข้าหน้า
   //    และต้องค้นหาต่อให้ได้แม้รายชื่อโหลดไม่สำเร็จ (รายงานสำคัญกว่าตัวกรอง)
@@ -6578,6 +6602,9 @@ function loadFixReport() {
   gasRun('leaveGetMyTeam', { hrToken: S.hrToken }, 30000)
     .withSuccessHandler(function (r) {
       FIXR.team = (r && r.success && r.team) ? r.team : [];
+      // 🔑 หลังบ้านรุ่นเก่าไม่ส่ง seesAll มา → ได้ false → ไม่วาดชิป
+      //    เป็นสภาพที่ปลอดภัย ไม่ใช่สภาพที่พัง
+      FIXR.seesAll = !!(r && r.seesAll);
       FIXR.โหลดแล้ว = true;
       fixrRenderTeam();
       fixReportSearch();
@@ -6594,19 +6621,64 @@ function loadFixReport() {
     });
 }
 
+/** ชิปเปลี่ยน → วาดรายชื่อใหม่ (ไม่ถามเซิร์ฟเวอร์ รายชื่ออยู่ในมือแล้ว) */
+function fixrFilChanged() { fixrRenderTeam(); }
+
+function fixrDeptNone() {
+  FIXR.fil.แผนก = {};
+  fixrRenderTeam();
+}
+
 function fixrRenderTeam() {
   const l = document.getElementById('fixr-emp-list');
   if (!l) return;
+
+  // ── ตัวกรองฝ่าย/ประเภท/แผนก ──
+  //  🔑 วาดการ์ดเฉพาะเมื่อ team_for บอกว่าคนนี้เห็นพนักงานทุกคน
+  //     หัวหน้าทีมที่เห็นแค่ลูกทีมตัวเองไม่ได้รับสามช่องนั้นมาด้วยซ้ำ
+  const มีชิป = filวาดการ์ด('fixr', FIXR.seesAll, fixrDeptNone);
+  let ผลกรอง = { ผ่าน: FIXR.team, ตัดออก: 0, ฝ่ายว่าง: 0, ประเภทว่าง: 0, ใช้ตัวกรอง: false };
+  if (มีชิป) {
+    ผลกรอง = filคัด(FIXR.team, FIXR.fil);
+    filวาดชิป('fixr', FIXR.team, FIXR.fil, fixrFilChanged);
+    filบอกผล('fixr-fil-note', ผลกรอง);
+  }
+
+  // 🚫 ปิดปุ่มค้นหาเมื่อตัวกรองไม่ตรงกับใครเลย
+  //    ปล่อยให้กดได้จะได้รายงานว่างโดยที่ผู้ใช้ไม่รู้ว่าเพราะตัวกรอง
+  const ปุ่มค้น = document.getElementById('fixr-search');
+  if (ปุ่มค้น) ปุ่มค้น.disabled = (ผลกรอง.ใช้ตัวกรอง && ผลกรอง.ผ่าน.length === 0);
+
+  const ผ่านได้ = {};
+  ผลกรอง.ผ่าน.forEach(function (t) { ผ่านได้[String(t.id || '')] = 1; });
+
   const คำค้น = String((document.getElementById('fixr-emp-search') || {}).value || '')
                   .trim().toLowerCase();
-  const รายชื่อ = FIXR.team.filter(function (t) {
+  const รายชื่อ = ผลกรอง.ผ่าน.filter(function (t) {
     if (!คำค้น) return true;
     return (String(t.id || '') + ' ' + String(t.name || '')).toLowerCase().indexOf(คำค้น) >= 0;
   });
+
+  // ⚠️ คนที่ติ๊กไว้แล้วแต่ตัวกรองใหม่ตัดออก ต้องบอก ไม่ใช่ปล่อยหาย
+  //    🔑 ของหน้านี้ติ๊กได้หลายคน ต่างจากหน้าลา/โอทีที่เลือกได้คนเดียว
+  //       จึงใช้วิธี "ตัดออกจากที่ติ๊กไว้" ไม่ใช่ "คนเดียวชนะ"
+  if (ผลกรอง.ใช้ตัวกรอง) {
+    const หลุด = Object.keys(FIXR.เลือก).filter(function (id) { return !ผ่านได้[id]; });
+    if (หลุด.length) {
+      หลุด.forEach(function (id) { delete FIXR.เลือก[id]; });
+      showToast('ตัวกรองตัดคนที่ติ๊กไว้ออก ' + หลุด.length + ' คน');
+    }
+  }
+
   if (!FIXR.team.length) {
     l.innerHTML = '<div style="padding:8px;font-size:12px;color:var(--tx3)">ไม่มีรายชื่อให้เลือก</div>';
   } else if (!รายชื่อ.length) {
-    l.innerHTML = '<div style="padding:8px;font-size:12px;color:var(--tx3)">ไม่พบชื่อที่ค้น</div>';
+    // ⚠️ ต้องบอกให้ตรงว่า "หายเพราะอะไร" — ตัวกรอง หรือคำค้น
+    //    🚫 ข้อความเดียวใช้ทั้งสองกรณีทำให้แก้ไม่ถูกจุด ต้องเดาว่าควรล้างอะไร
+    l.innerHTML = '<div style="padding:8px;font-size:12px;color:var(--tx3)">' +
+      (ผลกรอง.ใช้ตัวกรอง && !ผลกรอง.ผ่าน.length
+         ? 'ตัวกรองฝ่าย/ประเภท/แผนกไม่ตรงกับใครเลย'
+         : (คำค้น ? 'ไม่พบชื่อที่ค้นในกลุ่มที่กรองไว้' : 'ไม่พบชื่อที่ค้น')) + '</div>';
   } else {
     l.innerHTML = รายชื่อ.map(function (t) {
       const id = String(t.id || '');
@@ -6635,7 +6707,11 @@ function fixrบอกจำนวน() {
 }
 
 function fixrEmpAll() {
-  FIXR.team.forEach(function (t) { FIXR.เลือก[String(t.id || '')] = 1; });
+  // 🔑 "ทุกคน" = ทุกคนที่ตัวกรองเหลือไว้ ไม่ใช่ทุกคนในทะเบียน
+  //    🚫 ถ้าติ๊กทั้งทะเบียนทั้งที่กรองฝ่ายไว้ ปุ่มนี้จะล้มล้างตัวกรองเงียบ ๆ
+  //       แล้วรายงานจะไม่ตรงกับชิปที่ค้างบนจอ — ผิดแบบดูไม่ออก
+  const ผล = FIXR.seesAll ? filคัด(FIXR.team, FIXR.fil) : { ผ่าน: FIXR.team };
+  ผล.ผ่าน.forEach(function (t) { FIXR.เลือก[String(t.id || '')] = 1; });
   fixrRenderTeam();
 }
 
@@ -6647,12 +6723,34 @@ function fixrEmpNone() {
 function fixReportSearch() {
   const box = document.getElementById('fixr-result');
   if (!box) return;
+
+  // ── รวมตัวกรองฝ่าย/ประเภท/แผนก เข้ากับรายชื่อที่ติ๊กไว้ ──
+  //
+  //  🔑 ลำดับความสำคัญ: ติ๊กชื่อไว้ → ใช้ชื่อที่ติ๊ก · ไม่ติ๊กเลย → ใช้คนที่ชิปเหลือไว้
+  //
+  //  🚫🚫 ห้ามส่งอาร์เรย์ว่างเมื่อ "กรองแล้วไม่เหลือใคร"
+  //     Edge Function แปลง [] เป็น null (บรรทัด p_emp_ids ในไฟล์ 16)
+  //     แล้วฐานข้อมูลตีความ null ว่า "ไม่กรอง = ทุกคน"
+  //     → ผู้ใช้กรองจนไม่เหลือใคร แต่ได้รายงานของทุกคน ซึ่งตรงข้ามกับที่สั่ง
+  //     นี่คือความผิดพลาดแบบที่ยอดรวมยังดูสมเหตุสมผล จึงต้องกันที่นี่
+  const ผลกรอง = FIXR.seesAll ? filคัด(FIXR.team, FIXR.fil)
+                              : { ผ่าน: FIXR.team, ใช้ตัวกรอง: false };
+  if (ผลกรอง.ใช้ตัวกรอง && ผลกรอง.ผ่าน.length === 0) {
+    showToast('ตัวกรองฝ่าย/ประเภท/แผนกไม่ตรงกับใครเลย — กรุณาเลือกใหม่');
+    box.innerHTML = '';
+    return;
+  }
+  let fixIds = Object.keys(FIXR.เลือก);
+  if (fixIds.length === 0 && ผลกรอง.ใช้ตัวกรอง) {
+    fixIds = ผลกรอง.ผ่าน.map(function (t) { return String(t.id || ''); });
+  }
+
   box.innerHTML = '<div style="text-align:center;padding:20px;color:var(--tx3)">กำลังโหลด…</div>';
   gasRun('fixReport', {
     hrToken: S.hrToken,
-    // ⚠️ ไม่เลือกใคร = ส่งอาร์เรย์ว่าง → ฐานข้อมูลตีความว่า "ไม่กรอง"
+    // ⚠️ ไม่เลือกใคร "และไม่กรอง" = ส่งอาร์เรย์ว่าง → ฐานข้อมูลตีความว่า "ไม่กรอง"
     //    ไม่ใช่ "ไม่ตรงกับใครเลย" (SQL 80 จัดการกรณีนี้ไว้)
-    empIds:   Object.keys(FIXR.เลือก),
+    empIds:   fixIds,
     dateFrom: String((document.getElementById('fixr-f-from') || {}).value || ''),
     dateTo:   String((document.getElementById('fixr-f-to') || {}).value || ''),
     status:   String((document.getElementById('fixr-f-status') || {}).value || '')
@@ -7038,6 +7136,66 @@ function filคัด(รายชื่อ, สถานะ) {
       return String(e.costType || '').trim() === ''; }).length,
     ใช้ตัวกรอง: ใช้,
   };
+}
+
+/**
+ * สร้างมาร์กอัปการ์ดชิปให้หน้าหนึ่ง แล้วคืนว่า "วาดไหม"
+ *
+ *  🔑 เพิ่มมาตอนทำหน้าที่ 4-5-6 (ลา · โอที · ขอแก้เวลา)
+ *     สามหน้าแรกเขียนมาร์กอัปไว้ใน HTML ตรง ๆ ก๊อปกันมาสามรอบ
+ *     🚫 ก๊อปรอบที่สี่คือจุดที่มันจะเริ่มเพี้ยนกันทีละหน้าโดยไม่มีใครรู้
+ *     ⚠️ สามหน้าแรกไม่ย้ายมาใช้ตัวนี้ — ของที่ใช้ได้อยู่แล้วไม่ต้องไปขยับ
+ *        (แลกกับการมีสองแบบอยู่ร่วมกัน ซึ่งคอมเมนต์นี้บอกไว้แล้วว่าทำไม)
+ *
+ *  🔑🔑 หน้าที่ 4-5-6 ต่างจากสามหน้าแรก: รายชื่อมาจาก team_for ซึ่งส่ง
+ *     สามช่องนั้นมา "เฉพาะคนที่เห็นทุกคน" (ฝ่ายบุคคล/ผู้บริหาร)
+ *     หัวหน้าทีมที่เห็นแค่ลูกทีมตัวเองจะไม่ได้รับสามช่องนั้นเลย จึงไม่วาดการ์ด
+ *     🚫 ไม่ใช่ "วาดแล้วซ่อน" — ถ้าหลังบ้านไม่ส่งข้อมูลมา ก็ไม่มีอะไรให้ซ่อน
+ *        และการซ่อนในเบราว์เซอร์ไม่เคยเป็นด่านความปลอดภัยอยู่แล้ว
+ *
+ *  ⚠️ วาดครั้งเดียวต่อหน้า — ถ้าวาดซ้ำ ปุ่ม "ล้างแผนก" จะหลุดการผูกเหตุการณ์
+ */
+function filวาดการ์ด(ชื่อหน้า, เห็นทุกคน, ล้างแผนก) {
+  var กล่อง = document.getElementById(ชื่อหน้า + '-fil-card');
+  if (!กล่อง) return false;
+
+  if (!เห็นทุกคน) {
+    // 🔑 ล้างทิ้งจริง ไม่ใช่แค่ display:none — กันชิปค้างจากผู้ใช้คนก่อน
+    //    (เปลี่ยนบัญชีในเครื่องเดียวกันเกิดขึ้นจริงตอนทดสอบ)
+    กล่อง.innerHTML = '';
+    กล่อง.removeAttribute('data-filพร้อม');
+    return false;
+  }
+  if (กล่อง.getAttribute('data-filพร้อม') === '1') return true;
+
+  var หัว = function (ข้อความ) {
+    return '<div style="font-size:12px;color:var(--tx2);margin-bottom:10px;font-weight:500">' +
+           ข้อความ + '<span style="color:var(--tx3);font-weight:400">' +
+           ' — ไม่เลือก = ทั้งหมด</span></div>';
+  };
+  var แถว = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px';
+
+  กล่อง.innerHTML =
+    '<div class="card" style="padding:14px">' +
+      หัว('ฝ่าย') +
+      '<div style="' + แถว + '" id="' + ชื่อหน้า + '-div-chips"></div>' +
+      หัว('ประเภทค่าใช้จ่าย') +
+      '<div style="' + แถว + '" id="' + ชื่อหน้า + '-cost-chips"></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+        '<div style="font-size:12px;color:var(--tx2);font-weight:500">แผนก' +
+        '<span style="color:var(--tx3);font-weight:400"> — ไม่เลือก = ทั้งหมด</span></div>' +
+        '<button class="btn o sm" id="' + ชื่อหน้า + '-dept-none">ล้างแผนก</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;max-height:132px;overflow-y:auto;' +
+           'padding:2px" id="' + ชื่อหน้า + '-dept-chips"></div>' +
+      '<div style="font-size:11px;margin-top:10px;line-height:1.5" id="' +
+           ชื่อหน้า + '-fil-note"></div>' +
+    '</div>';
+
+  กล่อง.setAttribute('data-filพร้อม', '1');
+  var ปุ่ม = document.getElementById(ชื่อหน้า + '-dept-none');
+  if (ปุ่ม && ล้างแผนก) ปุ่ม.addEventListener('click', ล้างแผนก);
+  return true;
 }
 
 /**
@@ -11544,8 +11702,8 @@ applyLogo();
      🚫 ไม่แตะข้อความไทยเดิมสักคำ · ผู้ใช้ภาษาไทยไม่มีภาระเพิ่ม -->
 <script src="i18n-dict.js?v=8.57.0"></script>
 <script src="i18n.js?v=8.57.0"></script>
-<script src="leave.js?v=8.60.0"></script>
-<script src="ot.js?v=8.59.0"></script>
+<script src="leave.js?v=8.61.0"></script>
+<script src="ot.js?v=8.60.0"></script>
 <script src="payroll.js?v=8.17.1"></script>
 <script>
   // ผูก event ระบบลา หลัง leave.js โหลดเสร็จ

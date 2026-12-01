@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.LEAVE_JS_VERSION = '8.60.0';
+window.LEAVE_JS_VERSION = '8.61.0';
 
 /*═══════════════════════════════════════════════════════════════
   leave.js — Frontend ระบบลางาน (เฟส 1)
@@ -19,6 +19,13 @@ const LV = {
   report: [],           // ผลรายงาน (หน้ารายงาน)
   reportCanVoid: false, // ผู้ใช้ปัจจุบันยกเลิกใบลาได้ไหม (HR)
   currentVoid: null,    // requestId ที่กำลังจะยกเลิกโดย HR
+
+  // ── ตัวกรองฝ่าย/ประเภทค่าใช้จ่าย/แผนก ในหน้ารายงาน (8.61.0) ──
+  //  ⚠️ สามตัวนี้เป็นสถานะระดับหน้า → ต้องถูกล้างใน loadLeaveReport() ด้วย
+  //     (บทเรียนข้อ 66 — ลืมใส่ในจุดล้างแล้วตัวกรองค้างข้ามการเข้าหน้า)
+  team: [],             // รายชื่อที่หน้านี้ได้รับจาก team_for
+  seesAll: false,       // 🔑 มาจากหลังบ้าน ไม่คิดเองที่นี่ — เห็นพนักงานทุกคนไหม
+  fil: { ฝ่าย: {}, ประเภท: {}, แผนก: {} },
 };
 
 // ป้ายชื่อสถานะ (ไทย) + สี
@@ -882,6 +889,11 @@ function confirmReject() {
 // ═══════════════ หน้า "รายงานการลา" ═══════════════
 
 function loadLeaveReport() {
+  // ⚠️⚠️ ล้างตัวกรองฝ่าย/ประเภท/แผนกทุกครั้งที่เข้าหน้า — บทเรียนข้อ 66
+  //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอรายงานที่กรองไว้โดยไม่เห็นว่ากรองอยู่
+  //       แล้วสรุปว่า "ข้อมูลพนักงานคนนี้หาย" (เคส 602351 เสียเวลาไปครึ่งวัน)
+  LV.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
+
   // โหลดประเภทลงตัวกรอง (ใช้ cache ถ้ามี)
   const typeSel = document.getElementById('lvr-f-type');
   if (typeSel) {
@@ -909,7 +921,11 @@ function loadLeaveReport() {
     .withSuccessHandler(r => {
       if (r && r.success) {
         LV.reportCanVoid = !!r.canVoid;
-        lvFillTeamDropdown(r.team || []);
+        LV.team = r.team || [];
+        // 🔑 หลังบ้านรุ่นเก่าไม่ส่ง seesAll → ได้ false → ไม่วาดชิป
+        //    หน้าจอใช้งานได้ปกติ ไม่ใช่สภาพที่พัง
+        LV.seesAll = !!r.seesAll;
+        lvFillTeamDropdown(LV.team);
       } else if (sel) {
         sel.innerHTML = '<option value="">เลือกชื่อพนักงาน</option>';
       }
@@ -937,9 +953,36 @@ function runLeaveReport() {
   if (!done) return;
 
   const empVal = document.getElementById('lvr-f-emp').value;
+
+  // ── ชื่อที่จะส่งไปให้รายงาน ──
+  //
+  //  🔑 ลำดับ: เลือกชื่อไว้ → คนนั้นคนเดียว (คนเดียวชนะ)
+  //            ไม่เลือกชื่อ + มีชิป → คนที่ชิปเหลือไว้
+  //            ไม่เลือกอะไรเลย → null = ทุกคนที่มีสิทธิ์เห็น
+  //
+  //  🚫🚫 ห้ามส่งอาร์เรย์ว่างเด็ดขาด
+  //     Edge Function แปลง [] เป็น null (ดู p_emp_ids ในไฟล์ 16)
+  //     แล้ว leave_report_for ตีความ null ว่า "ไม่กรอง = ทุกคน"
+  //     → ผู้ใช้กรองจนไม่เหลือใคร แต่ได้รายงานของทุกคน ตรงข้ามกับที่สั่ง
+  let lvEmpIds = null;
+  if (empVal) {
+    lvEmpIds = [empVal];
+  } else if (LV.seesAll) {
+    const ผล = filคัด(LV.team, LV.fil);
+    if (ผล.ใช้ตัวกรอง) {
+      if (ผล.ผ่าน.length === 0) {
+        done();
+        showToast('ตัวกรองฝ่าย/ประเภท/แผนกไม่ตรงกับใครเลย — กรุณาเลือกใหม่');
+        box.innerHTML = '';
+        return;
+      }
+      lvEmpIds = ผล.ผ่าน.map(m => String(m.id));
+    }
+  }
+
   const payload = {
     hrToken: S.hrToken,
-    empIds:    empVal ? [empVal] : null,
+    empIds:    lvEmpIds,
     leaveType: document.getElementById('lvr-f-type').value,
     status:    document.getElementById('lvr-f-status').value,
     dateFrom:  document.getElementById('lvr-f-from').value,
@@ -958,10 +1001,30 @@ function runLeaveReport() {
 }
 
 // เติม dropdown ชื่อพนักงาน (คงค่าที่เลือกไว้)
+/** ชิปเปลี่ยน → เติม dropdown ใหม่ (รายชื่ออยู่ในมือแล้ว ไม่ถามเซิร์ฟเวอร์) */
+function lvFilChanged() { lvFillTeamDropdown(LV.team); }
+
+function lvDeptNone() {
+  LV.fil.แผนก = {};
+  lvFillTeamDropdown(LV.team);
+}
+
 function lvFillTeamDropdown(list) {
   const sel = document.getElementById('lvr-f-emp');
   if (!sel) return;
   const people = Array.isArray(list) ? list : [];
+
+  // ── ชิปฝ่าย/ประเภท/แผนก — วาดเฉพาะคนที่เห็นพนักงานทุกคน ──
+  //  🔑 หัวหน้าทีมที่เห็นแค่ลูกทีมตัวเองไม่ได้รับสามช่องนั้นมาจากหลังบ้านด้วยซ้ำ
+  //     จึงไม่วาด ไม่ใช่วาดแล้วซ่อน (ED เสนอ 27 พ.ย. 2569 — ทีมเล็กไม่ต้องกรอง)
+  //  ⚠️ คนเดียว (= พนักงานทั่วไปเห็นแต่ตัวเอง) ก็ไม่ต้องมีชิป
+  const มีชิป = filวาดการ์ด('lvr', LV.seesAll && people.length > 1, lvDeptNone);
+  let ผลกรอง = { ผ่าน: people, ตัดออก: 0, ใช้ตัวกรอง: false };
+  if (มีชิป) {
+    ผลกรอง = filคัด(people, LV.fil);
+    filวาดชิป('lvr', people, LV.fil, lvFilChanged);
+    filบอกผล('lvr-fil-note', ผลกรอง);
+  }
 
   // มีคนเดียว (ตัวเอง) = พนักงานทั่วไป → ซ่อน dropdown
   const wrap = sel.parentElement;
@@ -969,9 +1032,47 @@ function lvFillTeamDropdown(list) {
   if (wrap) wrap.style.display = '';
 
   const cur = sel.value;
-  sel.innerHTML = '<option value="">ทุกคน</option>' +
-    people.map(m => `<option value="${lvEsc(m.id)}">${lvEsc(m.name || m.id)} (${lvEsc(m.id)})</option>`).join('');
+
+  // ── 🔑🔑 "เลือกคนเดียวไว้ มีชิปเพิ่ม → คนเดียวชนะ" (ED ตัดสิน 27 พ.ย. 2569) ──
+  //
+  //   คนที่เลือกไว้ต้องคงอยู่ในรายการเสมอ แม้ชิปจะตัดเขาออก
+  //   🚫 ถ้าปล่อยให้ตัวเลือกนั้นหายไปจาก <select> เบราว์เซอร์จะเด้งกลับเป็น
+  //      "ทุกคน" เงียบ ๆ แล้วผู้ใช้จะได้รายงานของทุกคน ทั้งที่เพิ่งเลือกคนเดียวไว้
+  //      — ผิดแบบที่หน้าจอยังดูสมเหตุสมผล ซึ่งเป็นแบบที่หาสาเหตุยากที่สุด
+  let แสดง = ผลกรอง.ผ่าน;
+  let หลุด = null;
+  if (cur && !แสดง.some(m => String(m.id) === cur)) {
+    หลุด = people.filter(m => String(m.id) === cur)[0] || null;
+    if (หลุด) แสดง = [หลุด].concat(แสดง);
+  }
+
+  sel.innerHTML = '<option value="">' +
+      (ผลกรอง.ใช้ตัวกรอง
+        ? 'ทุกคนที่ตัวกรองเหลือไว้ (' + ผลกรอง.ผ่าน.length + ' คน)'
+        : 'ทุกคน') + '</option>' +
+    แสดง.map(m => {
+      // ⚠️ ติดป้ายให้เห็นว่าคนที่เลือกไว้ไม่ตรงตัวกรอง ไม่ใช่ปล่อยให้งง
+      const ป้าย = (หลุด && String(m.id) === cur) ? ' — ไม่ตรงตัวกรอง' : '';
+      return `<option value="${lvEsc(m.id)}">${lvEsc(m.name || m.id)} (${lvEsc(m.id)})${lvEsc(ป้าย)}</option>`;
+    }).join('');
   if (cur) sel.value = cur;
+
+  // ── บอกให้ชัดว่ารายงานรอบนี้จะใช้อะไร ──
+  //  ⚠️ ต่อท้ายข้อความของ filบอกผล ไม่เขียนทับ — สองเรื่องนี้ต้องเห็นพร้อมกัน
+  if (มีชิป && cur) {
+    const หมาย = document.getElementById('lvr-fil-note');
+    if (หมาย) {
+      หมาย.innerHTML +=
+        '<br><span style="color:var(--ac);font-weight:600">เลือกชื่อไว้ 1 คน — ' +
+        'รายงานจะใช้คนนี้คนเดียว ตัวกรองฝ่าย/ประเภท/แผนกไม่มีผล</span>' +
+        (หลุด ? '<br><span style="color:#b45309">⚠️ คนที่เลือกไว้ไม่ตรงกับตัวกรอง</span>' : '');
+    }
+  }
+
+  // 🚫 ปิดปุ่มค้นหาเมื่อ "ไม่ได้เลือกชื่อ" และ "ตัวกรองไม่เหลือใคร"
+  //    ถ้าเลือกชื่อไว้ยังค้นได้ เพราะคนเดียวชนะ
+  const ปุ่ม = document.getElementById('lvr-run');
+  if (ปุ่ม) ปุ่ม.disabled = (!cur && ผลกรอง.ใช้ตัวกรอง && ผลกรอง.ผ่าน.length === 0);
 }
 
 function lvRenderReport(rows) {
@@ -1157,6 +1258,10 @@ function initLeaveBindings() {
 
   // หน้ารายงาน
   on('lvr-run', 'click', runLeaveReport);
+  // ⚠️ เลือกชื่อแล้วต้องวาดหมายเหตุใหม่ทันที ("คนเดียวชนะ" / ไม่ตรงตัวกรอง)
+  //    และปุ่มค้นหาต้องกลับมากดได้ ถ้าก่อนหน้านี้ถูกปิดเพราะตัวกรองไม่เหลือใคร
+  //    🚫 ถ้าไม่ผูกตัวนี้ ผู้ใช้จะเลือกชื่อแล้วปุ่มยังปิดอยู่ ซึ่งดูเหมือนระบบค้าง
+  on('lvr-f-emp', 'change', lvFilChanged);
   on('lvr-void-cancel', 'click', closeVoidDialog);
   on('lvr-void-confirm', 'click', confirmVoid);
   on('lv-to-report', 'click', () => go('leave-report'));
