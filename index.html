@@ -1250,8 +1250,31 @@ textarea.inp{resize:vertical;min-height:60px}
     </div>
   </div>
 
-  <!-- กรองสถานะ -->
+  <!-- ══════════════════════════════════════════════════════════
+       โหมดสรุป (รายคน) — 2 ธ.ค. 2569
+       🔑 ED ออกแบบให้อยู่หน้าเดียวกับรายงานการลงเวลา ไม่แยกหน้า
+          เหตุผลที่หนักที่สุด: ใช้ตัวกรองชุดเดิมได้ทั้งหมด (วันที่ · รายชื่อ ·
+          ชิปฝ่าย/ประเภท/แผนก) ถ้าแยกหน้าจะมีสำเนาตรรกะชิปเป็นชุดที่ 7
+       ⚠️ ต้องมี Supabase รุ่น 5.63 ขึ้นไป และไฟล์ SQL 120
+       ══════════════════════════════════════════════════════════ -->
   <div class="card" style="padding:14px">
+    <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+      <input type="checkbox" id="hrrep-summary"
+             style="width:18px;height:18px;margin-top:2px;accent-color:var(--ac);flex-shrink:0">
+      <span>
+        <span style="font-size:13px;font-weight:600;display:block">แบบสรุป (รายคน)</span>
+        <span style="font-size:11px;color:var(--tx3);display:block;margin-top:3px">
+          นับวันทำงาน · วันลา · วันขาด และชั่วโมงรวมต่อคน แทนรายการรายวัน
+        </span>
+      </span>
+    </label>
+  </div>
+
+  <!-- กรองสถานะ -->
+  <!-- ⚠️ ซ่อนทั้งใบในโหมดสรุป — สถานะเป็นเรื่อง "รายวัน"
+       ในโหมดสรุปแต่ละแถวคือ "คน-ต่อ-ช่วงเวลา" ตัวกรองนี้จึงไม่มีความหมาย
+       🚫 ถ้าทิ้งไว้ ผู้ใช้จะติ๊ก "เฉพาะมาสาย" แล้วได้ผลที่อธิบายไม่ได้ -->
+  <div class="card" style="padding:14px" id="hrrep-status-card">
     <div style="font-size:12px;color:var(--tx2);margin-bottom:10px;font-weight:500">สถานะ</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap" id="hrrep-status-tabs">
       <button class="rep-stat active" data-status="all">ทั้งหมด</button>
@@ -1315,8 +1338,8 @@ textarea.inp{resize:vertical;min-height:60px}
 
   <!-- ผลลัพธ์ -->
   <div id="hrrep-result" style="display:none">
-    <!-- สรุป -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+    <!-- สรุป — ⚠️ ซ่อนในโหมดสรุป (ตัวเลขสี่ตัวนี้เป็นของรายงานรายวัน) -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px" id="hrrep-stat-cards">
       <div class="card" style="padding:12px;text-align:center;margin:0">
         <div style="font-size:10px;color:var(--tx3);margin-bottom:3px">จำนวนรายการ</div>
         <div style="font-size:20px;font-weight:700;color:var(--ac)" id="hrrep-s-days">—</div>
@@ -1337,7 +1360,7 @@ textarea.inp{resize:vertical;min-height:60px}
 
     <!-- ⚠️ เรียงที่เครื่อง ไม่ยิงใหม่ — ข้อมูลอยู่ในมือแล้ว
          ยิงใหม่แค่เพื่อเรียงจะช้าและเปลืองเปล่า ๆ -->
-    <div class="card" style="padding:12px;margin-bottom:10px">
+    <div class="card" style="padding:12px;margin-bottom:10px" id="hrrep-sort-card">
       <div style="font-size:12px;color:var(--tx2);margin-bottom:8px;font-weight:500">จัดเรียง</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap" id="hrrep-sort-tabs">
         <button class="rep-sort active" data-sort="date">ตามวันที่</button>
@@ -1347,6 +1370,10 @@ textarea.inp{resize:vertical;min-height:60px}
         เรียงตามวันที่ แล้วตามพนักงานในแต่ละวัน
       </div>
     </div>
+
+    <!-- 🚫 คำเตือนเมื่อฐานข้อมูลบอกว่าผลบวกไม่ตรง — ห้ามเงียบ
+         รายงานนี้เอาไปคิดค่าสวัสดิการ/ค่าเดินทาง/ค่าอาหาร -->
+    <div id="hrrep-sumwarn" style="display:none;margin-bottom:10px"></div>
 
     <!-- ปุ่มดาวน์โหลด -->
     <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -2696,7 +2723,7 @@ const SB = {
               // ── เฟส 5Q: รายงานการลงเวลา ──
               // ตัวที่ช้าที่สุดที่เหลือ (9.8 วินาที) ตรรกะอยู่ในฟังก์ชัน SQL att_report
               // ซึ่งถูกคุมด้วยชุดทดสอบเทียบผลกับ buildAttendanceMap_ ฝั่ง GAS
-              hrGetReport: 1,
+              hrGetReport: 1, hrGetAttSummary: 1,
               // ── เฟส 5R ── ใช้กติกาจับคู่เข้า/ออกชุดเดียวกับ hrGetReport
               // (att_rawlog / att_dashboard) จึงถูกคุมด้วยชุดเทียบผลเดียวกัน
               hrGetRawLog: 1, hrGetDashboard: 1,
@@ -3125,7 +3152,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.68.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.69.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -7239,9 +7266,18 @@ let hrRepSelected = {};
 var hrRepFil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
 let hrRepStatus = 'all';
 let hrRepData = null;   // ผลรายงานล่าสุด
+// ── โหมดสรุป (รายคน) — 2 ธ.ค. 2569 ──
+//  ⚠️ สถานะระดับหน้า → ต้องถูกล้างใน loadReportPage ด้วย (บทเรียนข้อ 66)
+var hrRepSummaryMode = false;
 
 function loadReportPage() {
   hrRepSelected = {};
+  // ⚠️ ล้างโหมดสรุปด้วย — บทเรียนข้อ 66
+  //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอโหมดสรุปค้างโดยไม่เห็นเช็กบ็อกซ์ที่ติ๊กไว้
+  hrRepSummaryMode = false;
+  var ชบ = document.getElementById('hrrep-summary');
+  if (ชบ) ชบ.checked = false;
+  hrRepโหมดเปลี่ยน();
   // ⚠️⚠️ ต้องล้างตัวกรองด้วย ไม่ใช่ล้างแค่การติ๊กเลือกรายคน
   //
   //    เดิมลืมบรรทัดนี้ (27 พ.ย. 2569) ผลคือชิปที่ติ๊กไว้ค้างอยู่ทั้ง session
@@ -7358,6 +7394,155 @@ function hrRepSelectAll() {
 }
 function hrRepClearAll() { hrRepSelected = {}; renderRepList(document.getElementById('hrrep-search').value); updateRepCount(); }
 
+
+// ══════════════════════════════════════════════════════════════
+//  โหมดสรุป (รายคน) — 2 ธ.ค. 2569
+//
+//  🔑 อยู่หน้าเดียวกับรายงานการลงเวลาเพื่อใช้ตัวกรองชุดเดิมทั้งหมด
+//     ⚠️ สิ่งที่ต้องซ่อนในโหมดสรุป: การ์ดสถานะ · ตัวกรองสถานะ · การ์ดจัดเรียง
+//        ทั้งสามเป็นเรื่อง "รายวัน" ซึ่งไม่มีความหมายเมื่อแต่ละแถวเป็น "คน"
+//     🚫 ปล่อยไว้แล้วผู้ใช้จะติ๊กแล้วได้ผลที่อธิบายไม่ได้ → เลิกเชื่อรายงานทั้งหน้า
+// ══════════════════════════════════════════════════════════════
+function hrRepโหมดเปลี่ยน() {
+  var ชบ = document.getElementById('hrrep-summary');
+  hrRepSummaryMode = !!(ชบ && ชบ.checked);
+
+  var โชว์ = hrRepSummaryMode ? 'none' : '';
+  ['hrrep-status-card', 'hrrep-stat-cards', 'hrrep-sort-card'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = โชว์;
+  });
+
+  // ⚠️ ปุ่มต้องบอกว่ากำลังจะได้อะไร ไม่ใช่ปล่อยให้เดาจากเช็กบ็อกซ์
+  var ปุ่ม = document.getElementById('hrrep-generate');
+  if (ปุ่ม && !ปุ่ม.disabled) {
+    ปุ่ม.textContent = hrRepSummaryMode ? 'สร้างรายงานสรุป' : 'สร้างรายงาน';
+  }
+
+  // 🚫 ล้างผลเดิมทิ้ง — ผลของสองโหมดคอลัมน์ไม่เหมือนกันเลย
+  //    ถ้าปล่อยไว้ ผู้ใช้จะเห็นตารางโหมดเก่าใต้เช็กบ็อกซ์โหมดใหม่ แล้วเข้าใจผิด
+  hrRepData = null;
+  var ผล = document.getElementById('hrrep-result');
+  if (ผล) ผล.style.display = 'none';
+  var ตาราง = document.getElementById('hrrep-table');
+  if (ตาราง) ตาราง.innerHTML = '';
+  var เตือน = document.getElementById('hrrep-sumwarn');
+  if (เตือน) { เตือน.style.display = 'none'; เตือน.innerHTML = ''; }
+}
+
+/**
+ * วาดตารางรายงานสรุป
+ *
+ * ⚠️ ตัวเลขทุกตัวคิดที่ฐานข้อมูล (att_summary_for) ไม่คิดที่นี่
+ *    🚫 ห้ามบวกเลขเองในหน้านี้เด็ดขาด — กติกา "วันทำงานคืออะไร" ต้องอยู่ที่เดียว
+ *       ถ้าคิดที่นี่ด้วย จะกลายเป็นกติกาชุดที่สองที่วันหนึ่งไม่ตรงกัน (บทเรียนข้อ 65)
+ */
+function renderSummary(r) {
+  var rows = (r && r.rows) || [];
+  document.getElementById('hrrep-result').style.display = '';
+
+  // ── 🚫 ธงจากฐานข้อมูล: ห้ามโชว์ตัวเลขเฉย ๆ ถ้าผลบวกไม่ตรง ──
+  var เตือน = document.getElementById('hrrep-sumwarn');
+  if (เตือน) {
+    if (r && r.sumOk === false) {
+      เตือน.style.display = '';
+      เตือน.innerHTML =
+        '<div class="card" style="padding:12px;margin:0;border-color:var(--er)">' +
+        '<div style="font-size:12px;color:var(--er);font-weight:600;line-height:1.6">' +
+        '🚫 ฐานข้อมูลแจ้งว่าผลบวกไม่ตรง<br>' +
+        '<span style="font-weight:400">วันทำงาน + ไม่ครบ 7 ชม. + ไม่สมบูรณ์ + ลาเต็มวัน + ขาด ' +
+        'ไม่เท่ากับวันที่ต้องเข้างาน — <b>อย่าใช้ตัวเลขชุดนี้คิดเงิน</b> ' +
+        'กรุณาแจ้งผู้ดูแลระบบ</span></div></div>';
+    } else {
+      เตือน.style.display = 'none';
+      เตือน.innerHTML = '';
+    }
+  }
+
+  if (!rows.length) {
+    document.getElementById('hrrep-table').innerHTML =
+      '<div style="text-align:center;padding:24px;color:var(--tx3);font-size:13px">ไม่มีข้อมูลในช่วงที่เลือก</div>';
+    return;
+  }
+
+  var h = ['<table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap">',
+    '<thead><tr style="background:var(--sf2)">',
+    '<th style="padding:8px;text-align:left">รหัส</th>',
+    '<th style="padding:8px;text-align:left">ชื่อ</th>',
+    '<th style="padding:8px;text-align:left">แผนก</th>',
+    '<th style="padding:8px;text-align:left">ฝ่าย</th>',
+    '<th style="padding:8px;text-align:left">ประเภท</th>',
+    '<th style="padding:8px;text-align:right">ต้องเข้างาน</th>',
+    '<th style="padding:8px;text-align:right">วันทำงาน</th>',
+    '<th style="padding:8px;text-align:right">ไม่ครบ 7 ชม.</th>',
+    '<th style="padding:8px;text-align:right">ไม่สมบูรณ์</th>',
+    '<th style="padding:8px;text-align:right">ลาเต็มวัน</th>',
+    '<th style="padding:8px;text-align:right">ขาด</th>',
+    '<th style="padding:8px;text-align:right">ลาครึ่งวัน</th>',
+    '<th style="padding:8px;text-align:right">ทำงานวันหยุด</th>',
+    '<th style="padding:8px;text-align:right">ชั่วโมงรวม</th>',
+    '</tr></thead><tbody>'];
+
+  var ขีด = function (v) {
+    var t = (v === null || v === undefined) ? '' : String(v).trim();
+    return t === '' ? '-' : esc(t);
+  };
+  var ตัวเลข = function (v) { return (v === null || v === undefined) ? '0' : esc(String(v)); };
+
+  rows.forEach(function (x, i) {
+    var พื้น = (i % 2) ? 'background:var(--sf2)' : '';
+    h.push('<tr style="border-top:1px solid var(--bd2);' + พื้น + '">');
+    h.push('<td style="padding:8px">' + esc(String(x.empId || '')) + '</td>');
+    h.push('<td style="padding:8px">' + esc(String(x.name || '')) + '</td>');
+    h.push('<td style="padding:8px">' + ขีด(x.department) + '</td>');
+    h.push('<td style="padding:8px">' + ขีด(x.division) + '</td>');
+    h.push('<td style="padding:8px">' + ขีด(x.costType) + '</td>');
+    h.push('<td style="padding:8px;text-align:right;color:var(--tx3)">' + ตัวเลข(x.mustWork) + '</td>');
+    // 🔑 ช่องที่ผู้ใช้มองหาจริง — เน้นให้เห็นชัด
+    h.push('<td style="padding:8px;text-align:right;font-weight:700;color:var(--ac)">' + ตัวเลข(x.workDays) + '</td>');
+    h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.shortDays) + '</td>');
+    h.push('<td style="padding:8px;text-align:right;color:' +
+           (Number(x.brokenDays) > 0 ? 'var(--er)' : 'inherit') + '">' + ตัวเลข(x.brokenDays) + '</td>');
+    h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.leaveDays) + '</td>');
+    h.push('<td style="padding:8px;text-align:right;color:' +
+           (Number(x.absentDays) > 0 ? 'var(--wn)' : 'inherit') + '">' + ตัวเลข(x.absentDays) + '</td>');
+    h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.halfLeave) + '</td>');
+    h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.holidayWork) + '</td>');
+    h.push('<td style="padding:8px;text-align:right;font-weight:600">' + ตัวเลข(x.hours) + '</td>');
+    h.push('</tr>');
+  });
+
+  h.push('</tbody></table>');
+  document.getElementById('hrrep-table').innerHTML = h.join('');
+}
+
+/**
+ * CSV ของโหมดสรุป
+ * 🚫 แยกจากตัวของโหมดรายวันโดยเจตนา — สองโหมดคอลัมน์ไม่เหมือนกันเลย
+ *    ถ้าใช้ตัวเขียนตัวเดียวแบบไม่แยกโหมด จะได้ไฟล์ที่หัวตารางไม่ตรงกับข้อมูล
+ *    ⚠️ ความผิดพลาดแบบที่เปิดไฟล์ครั้งแรกไม่รู้ตัว แล้วรู้ตอนคิดเงินไปแล้ว
+ */
+function hrRepDownloadSummaryCSV() {
+  if (!hrRepData || !hrRepData.rows || !hrRepData.rows.length) { showToast('กรุณาสร้างรายงานก่อน'); return; }
+  var csv = '﻿';
+  csv += 'รหัส,ชื่อ,แผนก,ฝ่าย,ประเภทค่าใช้จ่าย,ต้องเข้างาน,วันทำงาน,';
+  csv += 'วันทำงานไม่ครบ7ชม,วันทำงานไม่สมบูรณ์,วันลาเต็มวัน,วันขาด,';
+  csv += 'วันลาครึ่งวัน,วันทำงานวันหยุด,ชั่วโมงรวม\r\n';
+  hrRepData.rows.forEach(function (x) {
+    csv += [x.empId, '"' + String(x.name || '').replace(/"/g, '""') + '"',
+            '"' + String(x.department || '') + '"', x.division || '', x.costType || '',
+            x.mustWork, x.workDays, x.shortDays, x.brokenDays, x.leaveDays,
+            x.absentDays, x.halfLeave, x.holidayWork, x.hours].join(',') + '\r\n';
+  });
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'summary_' + (hrRepData.dateFrom || '') + '_' + (hrRepData.dateTo || '') + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function hrRepGenerate() {
   const fromISO = document.getElementById('hrrep-from').value.trim();
   const toISO   = document.getElementById('hrrep-to').value.trim();
@@ -7384,15 +7569,40 @@ function hrRepGenerate() {
     ids = ผลกรอง.ผ่าน.map(e => e.empId);
   }
   const btn = document.getElementById('hrrep-generate');
+  const ชื่อปุ่ม = hrRepSummaryMode ? 'สร้างรายงานสรุป' : 'สร้างรายงาน';
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span> กำลังสร้าง...';
-  gasRun('hrGetReport', { hrToken: S.hrToken, dateFrom: from, dateTo: to, employeeIds: ids, statusFilter: hrRepStatus }, 90000)
+
+  // ══════════════════════════════════════════════════════════
+  //  แยกคำสั่งตามโหมด
+  //
+  //  🔑 โหมดสรุปใช้ action แยก (hrGetAttSummary) ไม่ใช่ธงบน hrGetReport
+  //     🚫 ถ้าทำเป็นธง แล้ว Supabase ล่ม คำขอจะตกไป GAS ซึ่งคิดสรุปไม่ได้
+  //        GAS จะคืน "รายงานรายวัน" กลับมา แล้วหน้าเว็บจะวาดผิดโหมด
+  //        — ผิดแบบที่หน้าจอยังดูสมเหตุสมผล ซึ่งหายากที่สุด
+  //     ✅ แยก action แล้ว GAS ไม่รู้จัก จึงตอบตรง ๆ ว่าไม่รู้จักคำสั่ง
+  // ══════════════════════════════════════════════════════════
+  const คำสั่ง = hrRepSummaryMode ? 'hrGetAttSummary' : 'hrGetReport';
+  const ของส่ง = { hrToken: S.hrToken, dateFrom: from, dateTo: to, employeeIds: ids };
+  if (!hrRepSummaryMode) ของส่ง.statusFilter = hrRepStatus;
+
+  gasRun(คำสั่ง, ของส่ง, 90000)
     .withSuccessHandler(r => {
-      btn.disabled = false; btn.textContent = 'สร้างรายงาน';
-      if (!r || !r.success) { showToast((r && r.message) || 'สร้างรายงานไม่สำเร็จ'); if (r && r.authError) authBounce(r); return; }
+      btn.disabled = false; btn.textContent = ชื่อปุ่ม;
+      if (!r || !r.success) {
+        // ⚠️ บอกให้ตรงว่าทำไม — โหมดสรุปต้องมีหลังบ้านรุ่นใหม่
+        showToast((r && r.message) ||
+          (hrRepSummaryMode ? 'สร้างรายงานสรุปไม่สำเร็จ — ต้องใช้ Supabase รุ่น 5.63 ขึ้นไป'
+                            : 'สร้างรายงานไม่สำเร็จ'));
+        if (r && r.authError) authBounce(r);
+        return;
+      }
       hrRepData = r;
-      renderReport(r);
+      // 🔑 เชื่อธง summary ที่เซิร์ฟเวอร์ส่งมา ไม่เชื่อเช็กบ็อกซ์บนจอ
+      //    ⚠️ ผู้ใช้อาจติ๊กเปลี่ยนโหมดระหว่างที่คำขอยังค้างอยู่
+      //       ถ้าวาดตามเช็กบ็อกซ์ จะวาดผลของโหมดหนึ่งด้วยตัววาดของอีกโหมด
+      if (r.summary) renderSummary(r); else renderReport(r);
     })
-    .withFailureHandler(e => { btn.disabled = false; btn.textContent = 'สร้างรายงาน'; showToast(e.message); });
+    .withFailureHandler(e => { btn.disabled = false; btn.textContent = ชื่อปุ่ม; showToast(e.message); });
 }
 
 // ═══════════════ รายงานข้อมูลพนักงาน (ฝ่ายบุคคลเท่านั้น) ═══════════════
@@ -11312,8 +11522,21 @@ applyLogo();
   if (sortTabs) sortTabs.querySelectorAll('[data-sort]').forEach(function (b) {
     b.addEventListener('click', function () { hrRepSetSort(this.getAttribute('data-sort')); });
   });
-  on('hrrep-csv', 'click', hrRepDownloadCSV);
-  on('hrrep-pdf', 'click', hrRepDownloadPDF);
+  on('hrrep-summary', 'change', hrRepโหมดเปลี่ยน);
+  // ⚠️ ปุ่มดาวน์โหลดต้องแยกตามโหมด — สองโหมดคอลัมน์ไม่เหมือนกันเลย
+  //    🔑 ตัดสินด้วย hrRepData.summary (ธงจากเซิร์ฟเวอร์) ไม่ใช่เช็กบ็อกซ์บนจอ
+  //       เพราะผู้ใช้อาจติ๊กเปลี่ยนโหมดหลังสร้างรายงานแล้วแต่ยังไม่กดสร้างใหม่
+  on('hrrep-csv', 'click', function () {
+    if (hrRepData && hrRepData.summary) hrRepDownloadSummaryCSV(); else hrRepDownloadCSV();
+  });
+  on('hrrep-pdf', 'click', function () {
+    // 🚫 ยังไม่ทำ PDF ของโหมดสรุป — บอกตรง ๆ ดีกว่าออกไฟล์ที่หัวตารางไม่ตรงข้อมูล
+    if (hrRepData && hrRepData.summary) {
+      showToast('รายงานสรุปยังไม่มี PDF — ใช้ CSV ได้เลยครับ');
+      return;
+    }
+    hrRepDownloadPDF();
+  });
 
   // HR รายงานการบันทึกดิบ (raw log)
   on('hrraw-search', 'input', function() { renderRawList(this.value); });
