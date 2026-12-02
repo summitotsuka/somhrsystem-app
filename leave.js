@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.LEAVE_JS_VERSION = '8.61.0';
+window.LEAVE_JS_VERSION = '8.62.0';
 
 /*═══════════════════════════════════════════════════════════════
   leave.js — Frontend ระบบลางาน (เฟส 1)
@@ -26,7 +26,23 @@ const LV = {
   team: [],             // รายชื่อที่หน้านี้ได้รับจาก team_for
   seesAll: false,       // 🔑 มาจากหลังบ้าน ไม่คิดเองที่นี่ — เห็นพนักงานทุกคนไหม
   fil: { ฝ่าย: {}, ประเภท: {}, แผนก: {} },
+
+  // ── โหมดสรุป (รายคน) 8.62.0 ──
+  //  ⚠️ สถานะระดับหน้า → ต้องถูกล้างใน loadLeaveReport() ด้วย (บทเรียนข้อ 66)
+  สรุป: false,          // เช็กบ็อกซ์ติ๊กอยู่ไหม
+  ผลสรุป: null,         // คำตอบของโหมดสรุปที่ถืออยู่ (ใช้ตอนออก CSV)
 };
+
+// ══════════════════════════════════════════════════════════════
+//  🔑 ตัวตัดสินว่า "คำตอบนี้คือรายงานสรุปไหม" — ตัวเดียวใช้ทุกที่
+//
+//  🚫🚫 บทเรียน 2 ธ.ค. 2569 จากรายงานลงเวลา: แอปนี้ใช้ชื่อ r.summary
+//     เป็น "ก้อนสถิติ" อยู่แล้วในหลายที่ ตัดสินด้วย truthy จึงผิด
+//  ✅ เทียบชนิดตรง === true (object ไม่เท่ากับ true) + รับชื่อ reportKind
+// ══════════════════════════════════════════════════════════════
+function lvเป็นสรุป(r) {
+  return !!(r && (r.summary === true || r.reportKind === 'leaveSummary'));
+}
 
 // ป้ายชื่อสถานะ (ไทย) + สี
 const LV_STATUS = {
@@ -888,11 +904,77 @@ function confirmReject() {
 
 // ═══════════════ หน้า "รายงานการลา" ═══════════════
 
+// ── สลับโหมดสรุป ──
+//  🔑 ตัววาดแต่ละตัวตั้งสภาพหน้าของตัวเองด้วย (ดู lvRenderReport / lvRenderSummary)
+//     ตัวนี้ทำหน้าที่ "ล้างผลเดิม" เพราะคอลัมน์สองโหมดไม่เหมือนกันเลย
+function lvโหมดเปลี่ยน() {
+  const ชบ = document.getElementById('lvr-summary');
+  LV.สรุป = !!(ชบ && ชบ.checked);
+
+  // 🚫 ซ่อนตัวกรองสถานะในโหมดสรุป — รายงานสรุปนิยามสถานะของตัวเอง
+  const st = document.getElementById('lvr-status-wrap');
+  if (st) st.style.display = LV.สรุป ? 'none' : '';
+
+  const ปุ่ม = document.getElementById('lvr-run');
+  if (ปุ่ม && !ปุ่ม.disabled) ปุ่ม.textContent = LV.สรุป ? 'ค้นหาแบบสรุป' : 'ค้นหา';
+
+  // ⚠️ ล้างผลเดิมทิ้ง ไม่งั้นผู้ใช้เห็นตารางโหมดเก่าใต้เช็กบ็อกซ์โหมดใหม่
+  LV.report = [];
+  LV.ผลสรุป = null;
+  const box = document.getElementById('lvr-result');
+  if (box) box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">เลือกเงื่อนไขแล้วกด “ค้นหา” เพื่อดูรายงาน</div>';
+  lvเตือนธง(null);
+}
+
+// ── คำเตือนจากธงที่ฐานข้อมูลส่งมา ──
+//  🔑 ธงสี่ตัว ตรวจคนละเรื่อง — แสดงทุกตัวที่เป็นปัญหา ไม่เลือกตัวเดียว
+//  🚫 ห้ามเงียบ รายงานนี้เอาไปคิดสิทธิ์การลา
+function lvเตือนธง(r) {
+  const box = document.getElementById('lvr-sumwarn');
+  if (!box) return;
+  if (!lvเป็นสรุป(r)) { box.style.display = 'none'; box.innerHTML = ''; return; }
+
+  const ปัญหา = [];
+  if (r.typesOk === false) {
+    const ชื่อ = (r.typesBad || []).map(lvEsc).join(', ');
+    ปัญหา.push('<b>มีใบลาที่ประเภทไม่ตรงกับตารางประเภทการลา</b>' +
+               (ชื่อ ? ' — ' + ชื่อ : '') +
+               '<br>ใบเหล่านั้นไม่ถูกนับในรายงานนี้ กรุณาซิงก์ตารางประเภทการลา');
+  }
+  if (r.keysOk === false) {
+    ปัญหา.push('<b>ตารางประเภทการลามีชื่อซ้ำกันข้ามประเภท</b> — ' +
+               'การจับคู่ใบลากับประเภทจึงกำกวม');
+  }
+  if (r.sumOk === false) {
+    ปัญหา.push('<b>ตัวเลขบางส่วนไม่ได้แสดง</b> — ' +
+               'มีประเภทการลาที่ถูกซ่อนทั้งที่มีข้อมูล');
+  }
+  if (r.shiftOk === false) {
+    ปัญหา.push('<b>ข้อมูลเวลากะไม่ครบ</b> — ช่องชั่วโมงรวมของบางคนเชื่อไม่ได้');
+  }
+
+  if (!ปัญหา.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = '';
+  box.innerHTML =
+    '<div class="card" style="padding:12px;margin:0;border-color:var(--er)">' +
+    '<div style="font-size:12px;color:var(--er);font-weight:600;line-height:1.6">' +
+    '🚫 ฐานข้อมูลแจ้งว่าตรวจตัวเลขไม่ผ่าน<br>' +
+    '<span style="font-weight:400">• ' + ปัญหา.join('<br>• ') +
+    '<br><b>อย่าใช้ตัวเลขชุดนี้คิดสิทธิ์การลา</b> กรุณาแจ้งผู้ดูแลระบบ</span></div></div>';
+}
+
 function loadLeaveReport() {
   // ⚠️⚠️ ล้างตัวกรองฝ่าย/ประเภท/แผนกทุกครั้งที่เข้าหน้า — บทเรียนข้อ 66
   //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอรายงานที่กรองไว้โดยไม่เห็นว่ากรองอยู่
   //       แล้วสรุปว่า "ข้อมูลพนักงานคนนี้หาย" (เคส 602351 เสียเวลาไปครึ่งวัน)
   LV.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
+
+  // ⚠️ ล้างโหมดสรุปด้วย — บทเรียนข้อ 66 เหมือนกัน
+  //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอโหมดสรุปค้างโดยไม่เห็นเช็กบ็อกซ์ที่ติ๊กไว้
+  LV.ผลสรุป = null;
+  const ชบสรุป = document.getElementById('lvr-summary');
+  if (ชบสรุป) ชบสรุป.checked = false;
+  lvโหมดเปลี่ยน();
 
   // โหลดประเภทลงตัวกรอง (ใช้ cache ถ้ามี)
   const typeSel = document.getElementById('lvr-f-type');
@@ -984,18 +1066,28 @@ function runLeaveReport() {
     hrToken: S.hrToken,
     empIds:    lvEmpIds,
     leaveType: document.getElementById('lvr-f-type').value,
-    status:    document.getElementById('lvr-f-status').value,
     dateFrom:  document.getElementById('lvr-f-from').value,
     dateTo:    document.getElementById('lvr-f-to').value,
   };
+  // 🚫 โหมดสรุปไม่ส่งตัวกรองสถานะ — รายงานสรุปนิยามสถานะของตัวเอง
+  if (!LV.สรุป) payload.status = document.getElementById('lvr-f-status').value;
 
-  gasRun('leaveGetReport', payload)
+  gasRun(LV.สรุป ? 'hrGetLeaveSummary' : 'leaveGetReport', payload)
     .withSuccessHandler(r => {
       done();
       if (!r || !r.success) { box.innerHTML = '<div style="padding:20px;color:var(--er)">' + lvEsc((r && r.message) || 'โหลดไม่สำเร็จ') + '</div>'; return; }
-      LV.report = r.rows || [];
-      LV.reportCanVoid = !!r.canVoid;
-      lvRenderReport(LV.report);
+      // 🔑 วาดตามธงที่เซิร์ฟเวอร์ส่งมา ไม่ใช่เช็กบ็อกซ์บนจอ
+      //    ⚠️ ผู้ใช้อาจติ๊กเปลี่ยนโหมดระหว่างที่คำขอยังค้างอยู่
+      if (lvเป็นสรุป(r)) {
+        LV.ผลสรุป = r;
+        LV.report = [];
+        lvRenderSummary(r);
+      } else {
+        LV.ผลสรุป = null;
+        LV.report = r.rows || [];
+        LV.reportCanVoid = !!r.canVoid;
+        lvRenderReport(LV.report);
+      }
     })
     .withFailureHandler(e => { done(); box.innerHTML = '<div style="padding:20px;color:var(--er)">เกิดข้อผิดพลาด</div>'; });
 }
@@ -1075,7 +1167,14 @@ function lvFillTeamDropdown(list) {
   if (ปุ่ม) ปุ่ม.disabled = (!cur && ผลกรอง.ใช้ตัวกรอง && ผลกรอง.ผ่าน.length === 0);
 }
 
+// 🔑🔑 ตัววาดต้องตั้งสภาพหน้าของตัวเองทุกครั้ง ไม่ฝากไว้กับตัวสลับโหมด
+//    🚫 บทเรียน 2 ธ.ค. 2569 จากรายงานลงเวลา: ทางไหนที่ไม่ผ่านตัวสลับ
+//       จะทิ้งหน้าตาโหมดอื่นค้างไว้ (กล่องเตือนค้าง · ตัวกรองหาย)
 function lvRenderReport(rows) {
+  const stw = document.getElementById('lvr-status-wrap');
+  if (stw) stw.style.display = '';
+  lvเตือนธง(null);
+
   const box = document.getElementById('lvr-result');
   if (!rows.length) {
     box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">ไม่พบข้อมูลตามเงื่อนไข</div>';
@@ -1148,6 +1247,159 @@ function lvRenderReport(rows) {
     });
   });
   box.querySelectorAll('.lvr-void-btn').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); openVoidDialog(b.getAttribute('data-id')); }));
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ตารางรายงานสรุปการลา (รายคน)
+//
+//  🔑 หัวตารางสองชั้นตามที่ ED ออกแบบ:
+//     ชั้นบน  = ชื่อประเภทการลา (คร่อมช่องย่อยของมัน)
+//     ชั้นล่าง = วัน · ครึ่งเช้า · ครึ่งบ่าย · ชั่วโมง (ช่องชั่วโมงมีเฉพาะประเภทที่ใช้)
+//  🔑 คอลัมน์มาจาก r.types ที่ฐานข้อมูลส่งมา ไม่ใช่รายการที่ฝังไว้ที่นี่
+//     🚫 ถ้าฝังไว้ วันที่ ED เพิ่มประเภทที่ 5 รายงานจะไม่มีที่ลง
+//  🚫 ไม่มีการคำนวณใด ๆ ในหน้าเว็บ — ทุกเลขมาจากฐานข้อมูลตรง ๆ
+// ══════════════════════════════════════════════════════════════
+// ── คอลัมน์ของผลลัพธ์ชุดนี้ — ที่เดียวที่นิยามว่ามีช่องอะไร ──
+//  🔑 ตารางบนจอกับ CSV ต้องใช้ตัวนี้ตัวเดียวกัน
+//     🚫 เดิมผมเขียนซ้ำสองที่ วันหนึ่งสองที่จะไม่ตรงกันแล้วไม่มีใครรู้
+//        (และตัวก่อวินาศกรรมก็ชี้จุดไม่ได้ เพราะข้อความซ้ำ)
+function lvคอลัมน์(r) {
+  const types = Array.isArray(r && r.types) ? r.types : [];
+  // ช่องย่อยของแต่ละประเภท — ช่องชั่วโมงมีเฉพาะประเภทที่ใช้ลารายชั่วโมงจริง
+  const ย่อย = function (t) {
+    const a = [['days', 'วัน'], ['halfAm', 'ครึ่งเช้า'], ['halfPm', 'ครึ่งบ่าย']];
+    if (t.hasHours) a.push(['hours', 'ชั่วโมง']);
+    return a;
+  };
+  return { types: types, ย่อย: ย่อย };
+}
+
+function lvRenderSummary(r) {
+  const box = document.getElementById('lvr-result');
+  if (!box) return;
+
+  // ⚠️ โหมดสรุปซ่อนตัวกรองสถานะ — ตัววาดตั้งเองไม่ฝากตัวสลับโหมด
+  const stw = document.getElementById('lvr-status-wrap');
+  if (stw) stw.style.display = 'none';
+  lvเตือนธง(r);
+
+  const คอ = lvคอลัมน์(r);
+  const types = คอ.types;
+  const ย่อย = คอ.ย่อย;
+  const rows  = Array.isArray(r.rows)  ? r.rows  : [];
+
+  if (!rows.length) {
+    box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</div>';
+    return;
+  }
+  if (!types.length) {
+    box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">' +
+      'ไม่มีใบลาที่อนุมัติแล้วในช่วงนี้<br>' +
+      '<span style="font-size:12px">ถ้ามีใบที่รออนุมัติ จะเห็นในรายงานแบบรายวัน</span></div>';
+    return;
+  }
+
+  const เลข = (v) => (v === null || v === undefined || v === '') ? '' : String(v);
+
+  let h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+    '<div style="font-size:13px;color:var(--tx2)">รายงานสรุปการลา · ' +
+    lvEsc(r.dateFrom || '') + ' ถึง ' + lvEsc(r.dateTo || '') +
+    ' · ' + rows.length + ' คน</div>' +
+    '<button class="btn sm" id="lvr-export-sum" style="width:auto;padding:6px 16px;font-size:13px">↓ Excel (CSV)</button>' +
+    '</div>';
+
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap">';
+
+  // ── หัวตารางชั้นบน ──
+  h += '<thead><tr style="background:var(--sf)">';
+  ['รหัส', 'ชื่อ', 'แผนก', 'ฝ่าย', 'ประเภทค่าใช้จ่าย'].forEach(function (t) {
+    h += '<th rowspan="2" style="padding:8px;text-align:left;border:1px solid var(--bd)">' + t + '</th>';
+  });
+  types.forEach(function (t) {
+    h += '<th colspan="' + ย่อย(t).length + '" ' +
+         'style="padding:8px;text-align:center;border:1px solid var(--bd)">' +
+         lvEsc(t.name) + '</th>';
+  });
+  h += '<th rowspan="2" style="padding:8px;text-align:right;border:1px solid var(--bd)">รออนุมัติ<br>(วัน)</th>';
+  h += '<th rowspan="2" style="padding:8px;text-align:right;border:1px solid var(--bd)">รออนุมัติ<br>(ใบ)</th>';
+  h += '<th rowspan="2" style="padding:8px;text-align:right;border:1px solid var(--bd)">จำนวนใบ</th>';
+  h += '<th rowspan="2" style="padding:8px;text-align:right;border:1px solid var(--bd)">รวม<br>(ชม.)</th>';
+  h += '</tr>';
+
+  // ── หัวตารางชั้นล่าง ──
+  h += '<tr style="background:var(--sf)">';
+  types.forEach(function (t) {
+    ย่อย(t).forEach(function (c) {
+      h += '<th style="padding:6px;text-align:right;font-weight:500;border:1px solid var(--bd)">' +
+           c[1] + '</th>';
+    });
+  });
+  h += '</tr></thead><tbody>';
+
+  rows.forEach(function (x) {
+    const bt = x.byType || {};
+    h += '<tr style="border-top:1px solid var(--bd)">';
+    h += '<td style="padding:8px;border:1px solid var(--bd)">' + lvEsc(x.empId) + '</td>';
+    h += '<td style="padding:8px;border:1px solid var(--bd)">' + lvEsc(x.name) + '</td>';
+    h += '<td style="padding:8px;border:1px solid var(--bd)">' + lvEsc(x.department) + '</td>';
+    h += '<td style="padding:8px;border:1px solid var(--bd)">' + lvEsc(x.division) + '</td>';
+    h += '<td style="padding:8px;border:1px solid var(--bd)">' + lvEsc(x.costType) + '</td>';
+    types.forEach(function (t) {
+      const v = bt[t.id] || {};
+      ย่อย(t).forEach(function (c) {
+        h += '<td style="padding:8px;text-align:right;border:1px solid var(--bd)">' +
+             เลข(v[c[0]]) + '</td>';
+      });
+    });
+    h += '<td style="padding:8px;text-align:right;border:1px solid var(--bd)">' + เลข(x.pendingDays) + '</td>';
+    h += '<td style="padding:8px;text-align:right;border:1px solid var(--bd)">' + เลข(x.pendingReqs) + '</td>';
+    h += '<td style="padding:8px;text-align:right;border:1px solid var(--bd)">' + เลข(x.reqs) + '</td>';
+    h += '<td style="padding:8px;text-align:right;font-weight:600;border:1px solid var(--bd)">' + เลข(x.hours) + '</td>';
+    h += '</tr>';
+  });
+
+  h += '</tbody></table></div>';
+  box.innerHTML = h;
+
+  const exp = document.getElementById('lvr-export-sum');
+  if (exp) exp.addEventListener('click', lvExportSummaryCSV);
+}
+
+// ── CSV ของโหมดสรุป ──
+//  ⚠️ CSV รวมช่องหัวตารางไม่ได้ จึงแบนหัวสองชั้นเป็น "ประเภท_ช่องย่อย"
+//  🚫 ประเภทที่แสดงเปลี่ยนตามช่วงที่เรียก → หัว CSV สองไฟล์ต่างช่วงไม่เหมือนกัน
+//     เอามาต่อกันใน Excel ไม่ได้ (ผลพลอยได้ของการซ่อนประเภทที่ไม่มีข้อมูล)
+function lvExportSummaryCSV() {
+  const r = LV.ผลสรุป;
+  if (!r || !Array.isArray(r.rows) || !r.rows.length) { showToast('ไม่มีข้อมูลให้ส่งออก'); return; }
+  const คอ = lvคอลัมน์(r);
+  const types = คอ.types;
+  const ย่อย = คอ.ย่อย;
+  const q = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+
+  const หัว = ['รหัส', 'ชื่อ', 'แผนก', 'ฝ่าย', 'ประเภทค่าใช้จ่าย'];
+  types.forEach(function (t) {
+    ย่อย(t).forEach(function (c) { หัว.push(t.name + '_' + c[1]); });
+  });
+  หัว.push('รออนุมัติวัน', 'รออนุมัติใบ', 'จำนวนใบ', 'รวมชั่วโมง');
+
+  let csv = '\uFEFF' + หัว.map(q).join(',') + '\r\n';
+  r.rows.forEach(function (x) {
+    const bt = x.byType || {};
+    const line = [x.empId, x.name, x.department, x.division, x.costType];
+    types.forEach(function (t) {
+      const v = bt[t.id] || {};
+      ย่อย(t).forEach(function (c) { line.push(v[c[0]]); });
+    });
+    line.push(x.pendingDays, x.pendingReqs, x.reqs, x.hours);
+    csv += line.map(q).join(',') + '\r\n';
+  });
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'leave_summary_' + (r.dateFrom || '') + '_' + (r.dateTo || '') + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 // ย่อ datetime "yyyy-MM-dd HH:mm:ss" → "dd/MM/yyyy HH:mm"
@@ -1262,6 +1514,8 @@ function initLeaveBindings() {
   //    และปุ่มค้นหาต้องกลับมากดได้ ถ้าก่อนหน้านี้ถูกปิดเพราะตัวกรองไม่เหลือใคร
   //    🚫 ถ้าไม่ผูกตัวนี้ ผู้ใช้จะเลือกชื่อแล้วปุ่มยังปิดอยู่ ซึ่งดูเหมือนระบบค้าง
   on('lvr-f-emp', 'change', lvFilChanged);
+  // ⚠️ ต้องผูก ไม่งั้นติ๊กเช็กบ็อกซ์แล้วโหมดไม่เปลี่ยน
+  on('lvr-summary', 'change', lvโหมดเปลี่ยน);
   on('lvr-void-cancel', 'click', closeVoidDialog);
   on('lvr-void-confirm', 'click', confirmVoid);
   on('lv-to-report', 'click', () => go('leave-report'));
