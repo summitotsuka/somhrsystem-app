@@ -3152,7 +3152,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.69.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.70.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -7442,17 +7442,43 @@ function renderSummary(r) {
   document.getElementById('hrrep-result').style.display = '';
 
   // ── 🚫 ธงจากฐานข้อมูล: ห้ามโชว์ตัวเลขเฉย ๆ ถ้าผลบวกไม่ตรง ──
+  // ── 🚫 ธงจากฐานข้อมูล: ห้ามโชว์ตัวเลขเฉย ๆ ถ้าฐานข้อมูลบอกว่าตรวจไม่ผ่าน ──
+  //  🔑 มีสองธง ตรวจคนละเรื่อง — ต้องแสดงทั้งคู่ ไม่ใช่เลือกอันเดียว
+  //     sumOk   = ห้าช่องวันบวกกันได้เท่าวันที่ต้องเข้างานไหม
+  //     hoursOk = มีใครชั่วโมงเกินเพดานของกะตัวเองไหม
+  //  ⚠️ ธง hoursOk เพิ่มมาเพราะเจอของจริง: คนขับคนหนึ่งได้ 148.85 ชม.
+  //     จาก 17 วัน = 8.76 ชม./วัน ซึ่งเกินเพดาน 8.5 (2 ธ.ค. 2569)
+  //     🚫 ถ้าไม่มีธงนี้ ตัวเลขที่เกินจริงจะดูปกติจนเอาไปคิดเงินแล้วค่อยรู้
   var เตือน = document.getElementById('hrrep-sumwarn');
   if (เตือน) {
+    var ปัญหา = [];
     if (r && r.sumOk === false) {
+      ปัญหา.push('<b>ผลบวกวันไม่ตรง</b> — วันทำงาน + ไม่ครบ 7 ชม. + ไม่สมบูรณ์ + ' +
+                 'ลาเต็มวัน + ขาด ไม่เท่ากับวันที่ต้องเข้างาน');
+    }
+    if (r && r.hoursOk === false) {
+      ปัญหา.push('<b>ชั่วโมงเกินเพดาน</b> — มีคนที่ชั่วโมงรวมมากกว่าที่จำนวนวัน' +
+                 'จะอธิบายได้ (กรอบกะหักพักแล้ว)');
+    }
+    if (ปัญหา.length) {
       เตือน.style.display = '';
       เตือน.innerHTML =
         '<div class="card" style="padding:12px;margin:0;border-color:var(--er)">' +
         '<div style="font-size:12px;color:var(--er);font-weight:600;line-height:1.6">' +
-        '🚫 ฐานข้อมูลแจ้งว่าผลบวกไม่ตรง<br>' +
-        '<span style="font-weight:400">วันทำงาน + ไม่ครบ 7 ชม. + ไม่สมบูรณ์ + ลาเต็มวัน + ขาด ' +
-        'ไม่เท่ากับวันที่ต้องเข้างาน — <b>อย่าใช้ตัวเลขชุดนี้คิดเงิน</b> ' +
-        'กรุณาแจ้งผู้ดูแลระบบ</span></div></div>';
+        '🚫 ฐานข้อมูลแจ้งว่าตรวจตัวเลขไม่ผ่าน<br>' +
+        '<span style="font-weight:400">• ' + ปัญหา.join('<br>• ') +
+        '<br><b>อย่าใช้ตัวเลขชุดนี้คิดเงิน</b> กรุณาแจ้งผู้ดูแลระบบ</span></div></div>';
+    } else if (r && r.summary && (r.hoursOk === undefined || r.hoursOk === null)) {
+      // ⚠️ สถานะที่สาม: หลังบ้านยังไม่ได้ลงไฟล์ 123 → "ยังไม่ได้ตรวจ" ไม่ใช่ "ตรวจแล้วผ่าน"
+      //  🔑 ไม่ใช้สีแดง เพราะไม่ใช่ความผิดพลาด แต่ก็ไม่เงียบ เพราะตาข่ายยังไม่ติดตั้ง
+      //     🚫 ถ้าเงียบ ผู้ใช้จะเข้าใจว่าตัวเลขผ่านการตรวจเพดานชั่วโมงแล้ว ซึ่งไม่จริง
+      เตือน.style.display = '';
+      เตือน.innerHTML =
+        '<div class="card" style="padding:10px;margin:0;border-color:var(--wn)">' +
+        '<div style="font-size:11px;color:var(--mut);line-height:1.5">' +
+        '⚠️ ยังไม่ได้ตรวจเพดานชั่วโมง — หลังบ้านยังไม่ได้ลงไฟล์ 123 ' +
+        'ผลบวกวันตรวจแล้วผ่าน แต่ชั่วโมงรวมยังไม่มีการตรวจอัตโนมัติ' +
+        '</div></div>';
     } else {
       เตือน.style.display = 'none';
       เตือน.innerHTML = '';
@@ -7480,6 +7506,7 @@ function renderSummary(r) {
     '<th style="padding:8px;text-align:right">ขาด</th>',
     '<th style="padding:8px;text-align:right">ลาครึ่งวัน</th>',
     '<th style="padding:8px;text-align:right">ทำงานวันหยุด</th>',
+    '<th style="padding:8px;text-align:right">วันหยุดไม่ครบ 7 ชม.</th>',
     '<th style="padding:8px;text-align:right">ชั่วโมงรวม</th>',
     '</tr></thead><tbody>'];
 
@@ -7508,6 +7535,9 @@ function renderSummary(r) {
            (Number(x.absentDays) > 0 ? 'var(--wn)' : 'inherit') + '">' + ตัวเลข(x.absentDays) + '</td>');
     h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.halfLeave) + '</td>');
     h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.holidayWork) + '</td>');
+    // ⚠️ แยกจาก "ทำงานวันหยุด" เพราะค่าแรงวันหยุดคิดตามวันที่ทำครบ
+    //    🚫 ถ้าปนกัน คนที่มาขับรถวันเสาร์ 3 ชม. จะดูเหมือนทำงานวันหยุดเต็มวัน
+    h.push('<td style="padding:8px;text-align:right">' + ตัวเลข(x.holidayShort) + '</td>');
     h.push('<td style="padding:8px;text-align:right;font-weight:600">' + ตัวเลข(x.hours) + '</td>');
     h.push('</tr>');
   });
@@ -7527,12 +7557,13 @@ function hrRepDownloadSummaryCSV() {
   var csv = '﻿';
   csv += 'รหัส,ชื่อ,แผนก,ฝ่าย,ประเภทค่าใช้จ่าย,ต้องเข้างาน,วันทำงาน,';
   csv += 'วันทำงานไม่ครบ7ชม,วันทำงานไม่สมบูรณ์,วันลาเต็มวัน,วันขาด,';
-  csv += 'วันลาครึ่งวัน,วันทำงานวันหยุด,ชั่วโมงรวม\r\n';
+  csv += 'วันลาครึ่งวัน,วันทำงานวันหยุด,วันหยุดไม่ครบ7ชม,ชั่วโมงรวม\r\n';
   hrRepData.rows.forEach(function (x) {
     csv += [x.empId, '"' + String(x.name || '').replace(/"/g, '""') + '"',
             '"' + String(x.department || '') + '"', x.division || '', x.costType || '',
             x.mustWork, x.workDays, x.shortDays, x.brokenDays, x.leaveDays,
-            x.absentDays, x.halfLeave, x.holidayWork, x.hours].join(',') + '\r\n';
+            x.absentDays, x.halfLeave, x.holidayWork, x.holidayShort,
+            x.hours].join(',') + '\r\n';
   });
   var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   var url = URL.createObjectURL(blob);
