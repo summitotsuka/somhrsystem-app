@@ -3152,7 +3152,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.70.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.71.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -7403,6 +7403,38 @@ function hrRepClearAll() { hrRepSelected = {}; renderRepList(document.getElement
 //        ทั้งสามเป็นเรื่อง "รายวัน" ซึ่งไม่มีความหมายเมื่อแต่ละแถวเป็น "คน"
 //     🚫 ปล่อยไว้แล้วผู้ใช้จะติ๊กแล้วได้ผลที่อธิบายไม่ได้ → เลิกเชื่อรายงานทั้งหน้า
 // ══════════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════
+//  🚫🚫 บั๊กที่ ED เจอ 2 ธ.ค. 2569 — รายงานปกติถูกวาดด้วยตัววาดแบบสรุป
+//
+//  ต้นเหตุ: แอปนี้ใช้ชื่อ `r.summary` อยู่แล้ว **เป็นก้อนสถิติ** ใน 5 ที่
+//           (renderReport, hrRepDownloadPDF, หน้าเช็คเวลา ฯลฯ)
+//           เช่น { totalRows: 120, noIn: 3, late: 8, noCheckout: 2 }
+//  🚫 ผมไปเพิ่ม "ธง" ชื่อ `summary: true` ทับชื่อเดียวกันในรอบก่อน
+//     แล้วตัดสินด้วย `if (r.summary)` ซึ่งเป็นจริงสำหรับ **ก้อนสถิติ** ด้วย
+//     → รายงานรายวันถูกส่งเข้า renderSummary ทุกครั้ง
+//     → ผู้ใช้เห็น "รูปแบบคล้ายแบบสรุป" + คำเตือนเพดานชั่วโมง
+//
+//  🔑 ตัวตัดสินต้องเป็น `=== true` (ชนิดตรง) ก้อนสถิติเป็น object
+//     จึงไม่เท่ากับ true เด็ดขาด
+//  ✅ และรับชื่อใหม่ `reportKind` ที่ชนกับใครไม่ได้เลยด้วย (Edge 5.64 ขึ้นไป)
+//     ลงสลับลำดับก็ยังถูก เพราะ `summary === true` เอาตัวรอดได้ลำพัง
+//
+//  ⚠️ บทเรียน: ก่อนตั้งชื่อช่องใหม่ในคำตอบ ต้องเช็กว่าชื่อนั้น
+//     มีความหมายอื่นอยู่ในคำตอบพี่น้องกันหรือยัง — "ช่องมีไหม" ไม่พอ
+//     ต้องถามว่า "ช่องนี้แปลว่าอะไรอยู่แล้ว"
+// ══════════════════════════════════════════════════════════════
+function เป็นรายงานสรุป(r) {
+  return !!(r && (r.summary === true || r.reportKind === 'summary'));
+}
+
+// 🔑 แยกการตัดสินออกมาเป็นฟังก์ชันชื่อ เพื่อให้ "ทดสอบการตัดสินได้จริง"
+//    🚫 เดิมฝังอยู่ในลูกศรกลาง hrRepGenerate ชุดทดสอบจึงเรียกตรงไม่ได้
+//       ทดสอบได้แค่ renderSummary กับ renderReport แยกกัน
+//       ซึ่งผ่านทั้งคู่ ทั้งที่ตัวตัดสินส่งผิดตัว
+function hrRepวาดผล(r) {
+  if (เป็นรายงานสรุป(r)) renderSummary(r); else renderReport(r);
+}
+
 function hrRepโหมดเปลี่ยน() {
   var ชบ = document.getElementById('hrrep-summary');
   hrRepSummaryMode = !!(ชบ && ชบ.checked);
@@ -7468,7 +7500,7 @@ function renderSummary(r) {
         '🚫 ฐานข้อมูลแจ้งว่าตรวจตัวเลขไม่ผ่าน<br>' +
         '<span style="font-weight:400">• ' + ปัญหา.join('<br>• ') +
         '<br><b>อย่าใช้ตัวเลขชุดนี้คิดเงิน</b> กรุณาแจ้งผู้ดูแลระบบ</span></div></div>';
-    } else if (r && r.summary && (r.hoursOk === undefined || r.hoursOk === null)) {
+    } else if (เป็นรายงานสรุป(r) && (r.hoursOk === undefined || r.hoursOk === null)) {
       // ⚠️ สถานะที่สาม: หลังบ้านยังไม่ได้ลงไฟล์ 123 → "ยังไม่ได้ตรวจ" ไม่ใช่ "ตรวจแล้วผ่าน"
       //  🔑 ไม่ใช้สีแดง เพราะไม่ใช่ความผิดพลาด แต่ก็ไม่เงียบ เพราะตาข่ายยังไม่ติดตั้ง
       //     🚫 ถ้าเงียบ ผู้ใช้จะเข้าใจว่าตัวเลขผ่านการตรวจเพดานชั่วโมงแล้ว ซึ่งไม่จริง
@@ -7631,7 +7663,7 @@ function hrRepGenerate() {
       // 🔑 เชื่อธง summary ที่เซิร์ฟเวอร์ส่งมา ไม่เชื่อเช็กบ็อกซ์บนจอ
       //    ⚠️ ผู้ใช้อาจติ๊กเปลี่ยนโหมดระหว่างที่คำขอยังค้างอยู่
       //       ถ้าวาดตามเช็กบ็อกซ์ จะวาดผลของโหมดหนึ่งด้วยตัววาดของอีกโหมด
-      if (r.summary) renderSummary(r); else renderReport(r);
+      hrRepวาดผล(r);
     })
     .withFailureHandler(e => { btn.disabled = false; btn.textContent = ชื่อปุ่ม; showToast(e.message); });
 }
@@ -8540,6 +8572,19 @@ function hrRepSetSort(how) {
 }
 
 function renderReport(r) {
+  // 🔑🔑 ตัววาดต้องตั้งสภาพหน้าของตัวเองทุกครั้ง ไม่ฝากไว้กับตัวสลับโหมด
+  //    🚫 เดิมฝากไว้กับ hrRepโหมดเปลี่ยน() → ทางไหนที่ไม่ผ่านตัวสลับ
+  //       จะทิ้งหน้าตาโหมดสรุปค้างไว้ (การ์ดสามใบหาย + กล่องเตือนค้าง)
+  //    ✅ ทำแบบนี้แล้ว "ทุกทางเข้า" ปลอดภัยโดยโครงสร้าง ไม่ต้องไล่ทางทีละทาง
+  ['hrrep-status-card', 'hrrep-stat-cards', 'hrrep-sort-card'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = '';
+  });
+  var กต = document.getElementById('hrrep-sumwarn');
+  if (กต) { กต.style.display = 'none'; กต.innerHTML = ''; }
+
+  // ⚠️ ชื่อ summary ที่นี่คือ "ก้อนสถิติ" ของรายงานรายวัน ไม่ใช่ธงโหมด
+  //    🚫 ห้ามเปลี่ยนชื่อนี้ — มีที่ใช้อยู่ 5 แห่งทั่วแอป
   const s = r.summary || {};
   document.getElementById('hrrep-s-days').textContent  = s.totalRows || 0;
   document.getElementById('hrrep-s-noin').textContent  = s.noIn || 0;
@@ -11558,11 +11603,11 @@ applyLogo();
   //    🔑 ตัดสินด้วย hrRepData.summary (ธงจากเซิร์ฟเวอร์) ไม่ใช่เช็กบ็อกซ์บนจอ
   //       เพราะผู้ใช้อาจติ๊กเปลี่ยนโหมดหลังสร้างรายงานแล้วแต่ยังไม่กดสร้างใหม่
   on('hrrep-csv', 'click', function () {
-    if (hrRepData && hrRepData.summary) hrRepDownloadSummaryCSV(); else hrRepDownloadCSV();
+    if (เป็นรายงานสรุป(hrRepData)) hrRepDownloadSummaryCSV(); else hrRepDownloadCSV();
   });
   on('hrrep-pdf', 'click', function () {
     // 🚫 ยังไม่ทำ PDF ของโหมดสรุป — บอกตรง ๆ ดีกว่าออกไฟล์ที่หัวตารางไม่ตรงข้อมูล
-    if (hrRepData && hrRepData.summary) {
+    if (เป็นรายงานสรุป(hrRepData)) {
       showToast('รายงานสรุปยังไม่มี PDF — ใช้ CSV ได้เลยครับ');
       return;
     }
