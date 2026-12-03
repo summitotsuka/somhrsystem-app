@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.OT_JS_VERSION = '8.61.0';
+window.OT_JS_VERSION = '8.62.0';
 
 /* ═══════════════════════════════════════════════════════════════
  *  ot.js — Frontend ระบบ OT (SOM HR System)
@@ -337,8 +337,44 @@ function otFillEmpDropdown() {
       .map(m => `<option value="${otEsc(m.id)}">${otEsc(m.name)} (${otEsc(m.id)})</option>`).join('');
 }
 
+// ══════════════════════════════════════════════════════════════
+//  🔑 คิด "วันที่สิ้นสุด" ให้เอง — ผู้ใช้เลือกแค่วันเริ่ม
+//
+//  🚫 ที่มา (3 ธ.ค. 2569): มีใบคีย์วันสิ้นสุดเป็นวันถัดไป ทั้งที่เวลา
+//     18:10–20:10 ไม่ข้ามเที่ยงคืน → ระบบคิดชั่วโมงได้ 26 ชั่วโมง
+//  🔑 ตรรกะมีอยู่แล้วใน otIsOvernight() แค่ไม่ได้เอามาใช้บังคับ
+//     ✅ วันสิ้นสุด = วันเริ่ม + (ข้ามเที่ยงคืน ? 1 : 0) เท่านั้น
+//  ⚠️ ด่านที่ฐานข้อมูล (ไฟล์ 126) ยังต้องมี เพราะ GAS เป็นทางที่สอง
+//     🔑 หน้าเว็บกันไม่ให้เกิด · ด่านกันทุกทาง
+// ══════════════════════════════════════════════════════════════
+function otคิดวันสิ้นสุด() {
+  const df = document.getElementById('ot-date-from');
+  const tf = document.getElementById('ot-time-from');
+  const tt = document.getElementById('ot-time-to');
+  const dt = document.getElementById('ot-date-to');
+  const note = document.getElementById('ot-date-to-note');
+  if (!df || !tf || !tt || !dt) return;
+
+  if (!df.value || !tf.value || !tt.value) { dt.value = df.value || ''; return; }
+
+  const ข้ามคืน = otIsOvernight(tf.value, tt.value);
+  // 🔑 บวกวันด้วย Date แบบ UTC เพื่อไม่ให้เขตเวลาทำให้เลื่อนวัน
+  const d = new Date(df.value + 'T00:00:00Z');
+  if (isNaN(d.getTime())) { dt.value = df.value; return; }
+  if (ข้ามคืน) d.setUTCDate(d.getUTCDate() + 1);
+  dt.value = d.toISOString().slice(0, 10);
+
+  if (note) {
+    note.textContent = ข้ามคืน
+      ? 'ข้ามเที่ยงคืน → ระบบเลื่อนเป็นวันถัดไปให้แล้ว'
+      : 'ระบบคิดให้จากเวลาที่เลือก';
+  }
+}
+
 // แสดง preview เวลา + ชั่วโมงโดยประมาณเมื่อกรอกครบ
 function otUpdatePreview() {
+  // 🔑 คิดวันสิ้นสุดก่อนทุกครั้ง เพื่อให้ preview กับค่าที่จะส่งตรงกัน
+  otคิดวันสิ้นสุด();
   const df = document.getElementById('ot-date-from').value;
   const tf = document.getElementById('ot-time-from').value;
   let dt = document.getElementById('ot-date-to').value || df;
@@ -1310,7 +1346,7 @@ function initOTBindings() {
     otRefreshGridForDate();
   });
   on('ot-time-from', 'change', otUpdatePreview);
-  on('ot-date-to', 'change', otUpdatePreview);
+  // 🚫 ไม่ผูก change ของ ot-date-to อีก — เป็น readonly ระบบคิดให้เอง
   on('ot-time-to', 'change', otUpdatePreview);
   on('ot-submit', 'click', submitOT);
   on('ot-form-back', 'click', () => go(S.role === 'HR' ? 'hr-dash' : 'home'));
