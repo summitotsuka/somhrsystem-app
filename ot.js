@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.OT_JS_VERSION = '8.60.0';
+window.OT_JS_VERSION = '8.61.0';
 
 /* ═══════════════════════════════════════════════════════════════
  *  ot.js — Frontend ระบบ OT (SOM HR System)
@@ -23,6 +23,11 @@ const OT = {
   //  ⚠️ fil เป็นสถานะระดับหน้า → ต้องถูกล้างใน loadOTReport() ด้วย (บทเรียนข้อ 66)
   seesAll: false,   // 🔑 มาจากหลังบ้าน (team_for) ไม่คิดเองที่นี่
   fil: { ฝ่าย: {}, ประเภท: {}, แผนก: {} },
+
+  // ── โหมดสรุป (รายคน) 8.61.0 ──
+  //  ⚠️ สถานะระดับหน้า → ต้องถูกล้างใน loadOTReport() ด้วย (บทเรียนข้อ 66)
+  สรุป: false,
+  ผลสรุป: null,
 };
 
 // ── โหลดรายชื่อทีม (แคชไว้ใช้ซ้ำ) ──────────────────────────────
@@ -747,11 +752,103 @@ function otCancelByApproverAction(reqId, btn) {
     .withFailureHandler(() => { done(); showToast('เกิดข้อผิดพลาด'); });
 }
 
+// ══════════════════════════════════════════════════════════════
+//  🔑 ตัวตัดสินว่า "คำตอบนี้คือรายงานสรุปไหม" — ตัวเดียวใช้ทุกที่
+//
+//  🚫🚫 บทเรียน 2 ธ.ค. 2569: แอปนี้ใช้ชื่อ r.summary เป็น "ก้อนสถิติ"
+//     อยู่แล้วในหลายที่ ตัดสินด้วย truthy จึงส่งรายงานรายวันเข้าตัววาดสรุป
+//  ✅ เทียบชนิดตรง === true (object ไม่เท่ากับ true) + รับชื่อ reportKind
+// ══════════════════════════════════════════════════════════════
+function otเป็นสรุป(r) {
+  return !!(r && (r.summary === true || r.reportKind === 'otSummary'));
+}
+
+// ── คอลัมน์ของผลลัพธ์ชุดนี้ — ที่เดียวที่นิยามว่ามีช่องอะไร ──
+//  🔑 ตารางบนจอกับ CSV ต้องใช้ตัวนี้ตัวเดียวกัน
+//     🚫 ถ้าเขียนซ้ำสองที่ วันหนึ่งจะไม่ตรงกันแล้วไม่มีใครรู้ (เจอมาแล้วในรายงานลา)
+//  🔑 หัวคอลัมน์ = ชื่อประเภท + อัตราในวงเล็บ ตามที่ ED ออกแบบ
+//     เพราะ 1 ประเภทมีอัตราเดียว จึงไม่ต้องทำหัวตารางสองชั้น
+function otคอลัมน์(r) {
+  const types = Array.isArray(r && r.types) ? r.types : [];
+  const หัว = function (t) {
+    const อัตรา = (t.rate === null || t.rate === undefined || t.rate === '')
+      ? '' : ' (' + t.rate + ')';
+    return String(t.name || t.id) + อัตรา;
+  };
+  return { types: types, หัว: หัว };
+}
+
+// ── สลับโหมดสรุป ──
+function otโหมดเปลี่ยน() {
+  const ชบ = document.getElementById('otr-summary');
+  OT.สรุป = !!(ชบ && ชบ.checked);
+
+  // 🚫 ซ่อนตัวกรองสถานะในโหมดสรุป — รายงานสรุปนิยามสถานะของตัวเอง
+  const st = document.getElementById('otr-status-wrap');
+  if (st) st.style.display = OT.สรุป ? 'none' : '';
+
+  const ปุ่ม = document.getElementById('otr-search');
+  if (ปุ่ม && !ปุ่ม.disabled) ปุ่ม.textContent = OT.สรุป ? 'ค้นหาแบบสรุป' : 'ค้นหา';
+
+  // ⚠️ ล้างผลเดิมทิ้ง คอลัมน์สองโหมดไม่เหมือนกันเลย
+  OT.report = [];
+  OT.ผลสรุป = null;
+  const box = document.getElementById('otr-result');
+  if (box) box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">เลือกเงื่อนไขแล้วกด “ค้นหา”</div>';
+  otเตือนธง(null);
+}
+
+// ── คำเตือนจากธงที่ฐานข้อมูลส่งมา ──
+//  🔑 ห้าตัว ตรวจคนละเรื่อง — แสดงทุกตัวที่เป็นปัญหา ไม่เลือกตัวเดียว
+//  🚫 ห้ามเงียบ ชั่วโมงโอทีเอาไปคิดเงิน
+function otเตือนธง(r) {
+  const box = document.getElementById('otr-sumwarn');
+  if (!box) return;
+  if (!otเป็นสรุป(r)) { box.style.display = 'none'; box.innerHTML = ''; return; }
+
+  const ปัญหา = [];
+  if (r.overlapOk === false) {
+    ปัญหา.push('<b>มีใบโอทีของคนเดียวกันซ้อนเวลากัน ' +
+               (Number(r.overlaps) || 0) + ' คู่</b><br>' +
+               'ชั่วโมงถูกนับสองรอบ — เสี่ยงจ่ายเกิน');
+  }
+  if (r.typesOk === false) {
+    const ชื่อ = (r.typesBad || []).map(otEsc).join(', ');
+    ปัญหา.push('<b>มีใบโอทีที่ประเภทไม่ตรงกับตารางประเภทโอที</b>' +
+               (ชื่อ ? ' — ' + ชื่อ : '') +
+               '<br>ใบเหล่านั้นไม่ถูกนับในรายงานนี้ กรุณาซิงก์ตารางประเภทโอที');
+  }
+  if (r.keysOk === false) {
+    ปัญหา.push('<b>ตารางประเภทโอทีมีชื่อซ้ำกันข้ามประเภท</b> — การจับคู่จึงกำกวม');
+  }
+  if (r.ratesOk === false) {
+    ปัญหา.push('<b>มีประเภทที่ไม่มีอัตรา</b> — หัวคอลัมน์จะไม่มีตัวเลขอัตรากำกับ');
+  }
+  if (r.sumOk === false) {
+    ปัญหา.push('<b>ตัวเลขบางส่วนไม่ได้แสดง</b> — มีประเภทที่ถูกซ่อนทั้งที่มีข้อมูล');
+  }
+
+  if (!ปัญหา.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = '';
+  box.innerHTML =
+    '<div class="card" style="padding:12px;margin:0;border-color:var(--er)">' +
+    '<div style="font-size:12px;color:var(--er);font-weight:600;line-height:1.6">' +
+    '🚫 ฐานข้อมูลแจ้งว่าตรวจตัวเลขไม่ผ่าน<br>' +
+    '<span style="font-weight:400">• ' + ปัญหา.join('<br>• ') +
+    '<br><b>อย่าใช้ตัวเลขชุดนี้คิดเงิน</b> กรุณาแจ้งผู้ดูแลระบบ</span></div></div>';
+}
+
 // ════════ รายงาน OT ════════
 function loadOTReport() {
   // ⚠️⚠️ ล้างตัวกรองฝ่าย/ประเภท/แผนกทุกครั้งที่เข้าหน้า — บทเรียนข้อ 66
   //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอรายงานที่กรองไว้โดยไม่เห็นว่ากรองอยู่
   OT.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
+
+  // ⚠️ ล้างโหมดสรุปด้วย — บทเรียนข้อ 66 เหมือนกัน
+  OT.ผลสรุป = null;
+  const ชบสรุป = document.getElementById('otr-summary');
+  if (ชบสรุป) ชบสรุป.checked = false;
+  otโหมดเปลี่ยน();
 
   // ประเภทลงตัวกรอง
   const typeSel = document.getElementById('otr-f-type');
@@ -883,25 +980,43 @@ function runOTReport() {
     }
   }
 
-  gasRun('otGetReport', {
+  const ของส่ง = {
     hrToken: S.hrToken,
     empIds: otEmpIds,
     otType: document.getElementById('otr-f-type').value,
-    status: document.getElementById('otr-f-status').value,
     dateFrom: document.getElementById('otr-f-from').value,
     dateTo: document.getElementById('otr-f-to').value,
-  })
+  };
+  // 🚫 โหมดสรุปไม่ส่งตัวกรองสถานะ — รายงานสรุปนิยามสถานะของตัวเอง
+  if (!OT.สรุป) ของส่ง.status = document.getElementById('otr-f-status').value;
+
+  gasRun(OT.สรุป ? 'hrGetOtSummary' : 'otGetReport', ของส่ง)
     .withSuccessHandler(r => {
       done();
       if (!r || !r.success) { box.innerHTML = '<div style="padding:20px;color:var(--er)">' + otEsc((r && r.message) || 'โหลดไม่สำเร็จ') + '</div>'; return; }
-      OT.report = r.rows || [];
-      OT.reportCanVoid = !!r.canVoid;
-      renderOTReport(OT.report);
+      // 🔑 วาดตามธงที่เซิร์ฟเวอร์ส่งมา ไม่ใช่เช็กบ็อกซ์บนจอ
+      //    ⚠️ ผู้ใช้อาจติ๊กเปลี่ยนโหมดระหว่างที่คำขอยังค้างอยู่
+      if (otเป็นสรุป(r)) {
+        OT.ผลสรุป = r;
+        OT.report = [];
+        renderOTSummary(r);
+      } else {
+        OT.ผลสรุป = null;
+        OT.report = r.rows || [];
+        OT.reportCanVoid = !!r.canVoid;
+        renderOTReport(OT.report);
+      }
     })
     .withFailureHandler(() => { done(); box.innerHTML = '<div style="padding:20px;color:var(--er)">เกิดข้อผิดพลาด</div>'; });
 }
 
+// 🔑🔑 ตัววาดต้องตั้งสภาพหน้าของตัวเองทุกครั้ง ไม่ฝากไว้กับตัวสลับโหมด
+//    🚫 บทเรียน 2 ธ.ค. 2569: ทางไหนที่ไม่ผ่านตัวสลับ จะทิ้งหน้าตาโหมดอื่นค้างไว้
 function renderOTReport(rows) {
+  const stw = document.getElementById('otr-status-wrap');
+  if (stw) stw.style.display = '';
+  otเตือนธง(null);
+
   const box = document.getElementById('otr-result');
   if (!rows.length) { box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">ไม่พบข้อมูล</div>'; return; }
 
@@ -1048,6 +1163,118 @@ function otVoidRequest(reqId, btn) {
 }
 
 // Export CSV (ตามคอลัมน์ที่ผู้ใช้ระบุ)
+// ══════════════════════════════════════════════════════════════
+//  ตารางรายงานสรุปโอที (รายคน)
+//
+//  🔑 หัวคอลัมน์ = ชื่อประเภท + อัตราในวงเล็บ เช่น "OT วันหยุด (3)"
+//     ED ชี้ว่า 1 ประเภทมีอัตราเดียว จึงเป็นหัวชั้นเดียว
+//  🔑 คอลัมน์มาจาก r.types ที่ฐานข้อมูลส่งมา ไม่ใช่รายการที่ฝังไว้ที่นี่
+//  🚫 ไม่มีการคำนวณใด ๆ ในหน้าเว็บ — ทุกเลขมาจากฐานข้อมูลตรง ๆ
+//  🚫 ไม่มีช่อง "ชั่วโมงคิดอัตรา" ตามที่ตกลงกับ ED — ระบบไม่มีข้อมูลค่าแรง
+//     แต่ค่าอัตรามาอยู่ใน r.types แล้ว วันหน้าคิดเงินไม่ต้องหาใหม่
+// ══════════════════════════════════════════════════════════════
+function renderOTSummary(r) {
+  const box = document.getElementById('otr-result');
+  if (!box) return;
+
+  // ⚠️ โหมดสรุปซ่อนตัวกรองสถานะ — ตัววาดตั้งเองไม่ฝากตัวสลับโหมด
+  const stw = document.getElementById('otr-status-wrap');
+  if (stw) stw.style.display = 'none';
+  otเตือนธง(r);
+
+  const คอ = otคอลัมน์(r);
+  const types = คอ.types;
+  const หัว = คอ.หัว;
+  const rows = Array.isArray(r.rows) ? r.rows : [];
+
+  if (!rows.length) {
+    box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</div>';
+    return;
+  }
+  if (!types.length) {
+    box.innerHTML = '<div style="text-align:center;padding:30px;color:var(--tx3)">' +
+      'ไม่มีใบโอทีที่อนุมัติแล้วในช่วงนี้<br>' +
+      '<span style="font-size:12px">ถ้ามีใบที่รออนุมัติ จะเห็นในรายงานแบบรายวัน</span></div>';
+    return;
+  }
+
+  const เลข = (v) => (v === null || v === undefined || v === '') ? '' : String(v);
+
+  let h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+    '<div style="font-size:13px;color:var(--tx2)">รายงานสรุปโอที · ' +
+    otEsc(r.dateFrom || '') + ' ถึง ' + otEsc(r.dateTo || '') +
+    ' · ' + rows.length + ' คน</div>' +
+    '<button class="btn o sm" id="otr-export-sum" style="width:auto;padding:5px 14px;font-size:12px">Export CSV</button>' +
+    '</div>';
+
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap">';
+  h += '<thead><tr style="background:var(--sf)">';
+  ['รหัส', 'ชื่อ', 'แผนก', 'ฝ่าย', 'ประเภทค่าใช้จ่าย'].forEach(function (t) {
+    h += '<th style="padding:8px;text-align:left;border:1px solid var(--bd)">' + t + '</th>';
+  });
+  types.forEach(function (t) {
+    h += '<th style="padding:8px;text-align:right;border:1px solid var(--bd)">' + otEsc(หัว(t)) + '</th>';
+  });
+  ['วันที่ทำโอที', 'รออนุมัติ (ชม.)', 'รออนุมัติ (ใบ)', 'จำนวนใบ', 'รวม (ชม.)'].forEach(function (t) {
+    h += '<th style="padding:8px;text-align:right;border:1px solid var(--bd)">' + t + '</th>';
+  });
+  h += '</tr></thead><tbody>';
+
+  rows.forEach(function (x) {
+    const bt = x.byType || {};
+    h += '<tr style="border-top:1px solid var(--bd)">';
+    [x.empId, x.name, x.department, x.division, x.costType].forEach(function (v) {
+      h += '<td style="padding:8px;border:1px solid var(--bd)">' + otEsc(v) + '</td>';
+    });
+    types.forEach(function (t) {
+      const v = bt[t.id] || {};
+      h += '<td style="padding:8px;text-align:right;border:1px solid var(--bd)">' + เลข(v.hours) + '</td>';
+    });
+    [x.otDays, x.pendingHours, x.pendingReqs, x.reqs].forEach(function (v) {
+      h += '<td style="padding:8px;text-align:right;border:1px solid var(--bd)">' + เลข(v) + '</td>';
+    });
+    h += '<td style="padding:8px;text-align:right;font-weight:600;border:1px solid var(--bd)">' + เลข(x.hours) + '</td>';
+    h += '</tr>';
+  });
+
+  h += '</tbody></table></div>';
+  box.innerHTML = h;
+
+  const exp = document.getElementById('otr-export-sum');
+  if (exp) exp.addEventListener('click', exportOTSummaryCSV);
+}
+
+// ── CSV ของโหมดสรุป ──
+//  ⚠️ หัวคอลัมน์ประเภทเปลี่ยนตามช่วงที่เรียก (ซ่อนประเภทที่ไม่มีข้อมูล)
+//     → CSV สองไฟล์ต่างช่วงเอามาต่อกันใน Excel ไม่ได้
+function exportOTSummaryCSV() {
+  const r = OT.ผลสรุป;
+  if (!r || !Array.isArray(r.rows) || !r.rows.length) { showToast('ไม่มีข้อมูลให้ส่งออก'); return; }
+  const คอ = otคอลัมน์(r);
+  const types = คอ.types;
+  const หัว = คอ.หัว;
+  const q = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+
+  const h = ['รหัส', 'ชื่อ', 'แผนก', 'ฝ่าย', 'ประเภทค่าใช้จ่าย'];
+  types.forEach(function (t) { h.push(หัว(t)); });
+  h.push('วันที่ทำโอที', 'รออนุมัติชั่วโมง', 'รออนุมัติใบ', 'จำนวนใบ', 'รวมชั่วโมง');
+
+  let csv = '\uFEFF' + h.map(q).join(',') + '\r\n';
+  r.rows.forEach(function (x) {
+    const bt = x.byType || {};
+    const line = [x.empId, x.name, x.department, x.division, x.costType];
+    types.forEach(function (t) { line.push((bt[t.id] || {}).hours); });
+    line.push(x.otDays, x.pendingHours, x.pendingReqs, x.reqs, x.hours);
+    csv += line.map(q).join(',') + '\r\n';
+  });
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'ot_summary_' + (r.dateFrom || '') + '_' + (r.dateTo || '') + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 function exportOTReportCSV() {
   if (!OT.report.length) { showToast('ไม่มีข้อมูล'); return; }
   const head = ['เลขที่','รหัส','ชื่อ','ประเภท','รายละเอียดงานที่ทำ','เริ่ม','ถึง','เวลา','จำนวนชั่วโมงโอที','เวลาออกงาน','สถานะ',
@@ -1122,6 +1349,8 @@ function initOTBindings() {
   on('otr-search', 'click', runOTReport);
   // ⚠️ เลือกชื่อแล้วต้องวาดหมายเหตุใหม่ และเปิดปุ่มค้นหากลับมา
   on('otr-f-emp', 'change', otFilChanged);
+  // ⚠️ ต้องผูก ไม่งั้นติ๊กเช็กบ็อกซ์แล้วโหมดไม่เปลี่ยน
+  on('otr-summary', 'change', otโหมดเปลี่ยน);
   on('otr-back', 'click', () => go(S.role === 'HR' ? 'hr-dash' : 'home'));
   // เมนู HR
   on('hr-menu-ot-approve', 'click', () => go('ot-approve'));
