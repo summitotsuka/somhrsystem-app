@@ -30,6 +30,21 @@ var I18N_MONTH = {
  *     ทุกรูปแบบต้องยึดหัวหรือท้ายบรรทัด (^ $) ไม่ใช่จับลอย ๆ กลางข้อความ
  */
 var I18N_PAT = [
+  // ── หน่วยที่ตามหลังตัวเลข — ใช้ตอนแปล "ส่วนที่จับได้" อีกชั้น ──
+  //  🔑 ต้องมีตัวเลขนำหน้า จึงจะไม่ไปแปลหัวคอลัมน์ "วัน" ที่หมายถึง Day
+  //     🚫 ใส่ 'วัน': 'days' เป็นกุญแจเดี่ยวไม่ได้ เพราะ "วัน" หัวคอลัมน์
+  //        กับ "2.5 วัน" หน่วยนับ ต้องการคำแปลต่างกัน
+  [/^([\d.,]+) วัน$/,                           '$1 days'],
+  [/^([\d.,]+) ชม\.$/,                          '$1 h'],
+  // ── เพิ่ม 3 ธ.ค. 2569 — บรรทัดสถิติที่ต่อค่าหลายตัวในข้อความเดียว ──
+  //  🔑 เทียบตรงไม่ได้เพราะตัวเลขเปลี่ยนทุกครั้ง · ยึดหัวและท้ายบรรทัด
+  //  ⚠️ ส่วน $1 ที่จับได้จะถูกลองแปลต่ออีกชั้น (ดู i18n.js)
+  //     'ลา 3 วัน' จึงกลายเป็นอังกฤษด้วยถ้ามีรูปแบบรองรับ
+  [/^เฉลี่ย (.+)\/คน · มีคนลาจริง (\d+) คน จาก (\d+) คน · (\d+) ใบ$/,
+   'Avg $1/person · $2 of $3 staff took leave · $4 requests'],
+  [/^เฉลี่ย (.+)\/คน · มีคนทำโอทีจริง (\d+) คน จาก (\d+) คน · (\d+) ใบ$/,
+   'Avg $1/person · $2 of $3 staff worked OT · $4 requests'],
+  [/^วันหยุดเดือน(.+)$/,                        'Holidays in $1'],
   [/^เลือกแล้ว (\d+) คน$/,                      '$1 selected'],
   [/^รวม (\d+) รายการ$/,                        '$1 records in total'],
   [/^พบ (\d+) รายการ$/,                         '$1 records found'],
@@ -1043,5 +1058,57 @@ var I18N_EN = {
   'รายงาน':'Reports',
   'รีเฟรช':'Refresh',
   'วันที่':'Date',
-  'หัวข้อ':'Title'
+  'หัวข้อ':'Title',
+
+  // ══════════════════════════════════════════════════════════
+  //  เพิ่ม 3 ธ.ค. 2569 — หน้าที่ผู้บริหาร (EXEC) เห็น
+  //  🔑 ขอบเขตที่ ED เลือก: รายงานสรุปสามตัว · หน้าสถิติ · หน้าหลัก
+  //     รายงานรายวัน · วันหยุด · เวลาไม่สมบูรณ์
+  //  ⚠️ กุญแจเขียนแบบ "ช่องว่างเดียว" ได้แล้ว เพราะ i18n.js ยุบช่องว่าง
+  //     กลางข้อความก่อนเทียบ (แก้วันเดียวกัน)
+  // ══════════════════════════════════════════════════════════
+  'ค้นหาแบบสรุป': 'Search (Summary)',
+  'สร้างรายงานสรุป': 'Generate Summary Report',
+  'นับวันทำงาน · วันลา · วันขาด และชั่วโมงรวมต่อคน แทนรายการรายวัน': 'Work days, leave, absences and total hours per person instead of daily records',
+  'นับวันลาต่อคนแยกตามประเภท · ครึ่งวันนับเป็นครั้ง · มีช่องรออนุมัติ': 'Leave days per person by type · half-days counted as occurrences · includes pending',
+  'ชั่วโมงโอทีต่อคนแยกตามประเภท · มีอัตราในหัวคอลัมน์ · มีช่องรออนุมัติ': 'OT hours per person by type · rate shown in the column header · includes pending',
+  'ประเภทค่าใช้จ่าย': 'Cost Type',
+  'ล้างแผนก': 'Clear Dept',
+  '— ไม่เลือก = ทั้งหมด': '— none selected = all',
+  'จำนวนวัน': 'Days',
+  'จำนวนใบ': 'Requests',
+  'วันที่ทำโอที': 'OT Days',
+  'ใบลา+พัก': 'Leave + Break',
+  'นับตามที่ระบบบันทึก': 'As recorded by the system',
+  'ลาเต็มวัน + ขาด ไม่เท่ากับวันที่ต้องเข้างาน': 'full-day leave + absences does not equal required work days',
+  'จะอธิบายได้ (กรอบกะหักพักแล้ว)': 'can account for (shift window less break)',
+  'มีประเภทการลาที่ถูกซ่อนทั้งที่มีข้อมูล': 'a leave type with data was hidden',
+  'การจับคู่ใบลากับประเภทจึงกำกวม': 'leave-to-type matching is therefore ambiguous',
+  'ชั่วโมงถูกนับสองรอบ — เสี่ยงจ่ายเกิน': 'hours counted twice — risk of overpayment',
+  '⚠️ ยังไม่ได้ตรวจเพดานชั่วโมง — หลังบ้านยังไม่ได้ลงไฟล์ 123': '⚠️ Hour ceiling not checked — backend file 123 is not installed yet',
+  'ผลบวกวันตรวจแล้วผ่าน แต่ชั่วโมงรวมยังไม่มีการตรวจอัตโนมัติ': 'Day totals verified, but total hours are not checked automatically yet',
+  'สถิติการลา': 'Leave Statistics',
+  'สถิติโอที': 'OT Statistics',
+  'สรุปสถิติการลา': 'Leave Statistics Summary',
+  'สรุปสถิติการทำโอที': 'Overtime Statistics Summary',
+  'ลารวมทั้งปี': 'Total Leave This Year',
+  'โอทีรวมทั้งปี': 'Total OT This Year',
+  'มาสายรวมทั้งปี': 'Total Late This Year',
+  '10 อันดับ ลามากที่สุด': 'Top 10 — Most Leave',
+  '10 อันดับ ทำโอทีมากที่สุด': 'Top 10 — Most Overtime',
+  '10 อันดับ มาสายมากที่สุด': 'Top 10 — Most Late',
+  'ยังไม่มีใบลาที่อนุมัติในปีนี้': 'No approved leave requests this year',
+  'ยังไม่มีใบโอทีที่อนุมัติในปีนี้': 'No approved OT requests this year',
+  'ยังไม่มีใครมาสายในปีนี้': 'No late arrivals this year',
+  'นับเฉพาะใบที่อนุมัติแล้ว · ใบที่ยังรออนุมัติแสดงแยกเป็นแถบเตือน': 'Approved requests only · pending requests appear in a separate banner',
+  'นับเฉพาะใบที่อนุมัติแล้ว · ระบบนี้ไม่มีข้อมูลเงิน แสดงเป็นชั่วโมงเท่านั้น': 'Approved requests only · this system holds no payroll amounts, hours only',
+  'สายทั้งหมด': 'All Late',
+  'สายจริง': 'Actually Late',
+  'ครั้งที่ใบลาคลุมหมด ไม่ถือว่าสาย': 'occurrences fully covered by leave are not counted as late',
+  'แถวที่อ่านจำนวนนาทีจากสถานะไม่ออก': 'rows where late minutes could not be read from the status',
+  'ไม่ถูกรวมในยอด — ตัวอย่างสถานะ:': 'not included in the total — example statuses:',
+  '🚫 กะ FLEX และ DRIVER ไม่มีเวลาเข้างานที่กำหนด ระบบจึงไม่คิดมาสายให้': '🚫 FLEX and DRIVER shifts have no fixed start time, so lateness is not calculated',
+  'คนกะเหล่านี้จะไม่ปรากฏในตารางนี้เลย': 'Staff on these shifts never appear in this table',
+  'กำลังดูตั้งแต่': 'Viewing from',
+  'ข้อมูลถึง': 'Data through',
 };
