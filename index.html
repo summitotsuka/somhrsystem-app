@@ -2911,6 +2911,19 @@ function sbCall(action, payload, timeoutMs) {
   const body = Object.assign({}, payload || {});
   // แนบตั๋วให้เสมอถ้ามี — ฝั่ง Supabase ใช้บางคำสั่งแล้ว และจะใช้มากขึ้นในเฟสถัดไป
   if (!body.hrToken && typeof S !== 'undefined' && S.hrToken) body.hrToken = S.hrToken;
+  // ── บอกหลังบ้านว่าตอนนี้ดูภาษาอะไร เพื่อเลือกชื่อไทย/อังกฤษ (ไฟล์ 129) ──
+  //  🚫🚫 เคยส่งเป็น "หัวข้อความ" X-SOMHR-Lang → ล็อกอินพังทั้งระบบ 4 ธ.ค. 2569
+  //     หัวข้อความแปลกใหม่ทำให้เบราว์เซอร์ต้องขออนุญาตก่อน (CORS preflight)
+  //     Edge ไม่มีชื่อหัวนั้นใน Access-Control-Allow-Headers → ถูกบล็อก
+  //     → sbCall โยน error → ระบบถอยไปใช้ GAS → GAS ตอบว่าล็อกอินย้ายไปฐานแล้ว
+  //  ✅ ส่งใน "เนื้อคำขอ" แทน — ไม่มีเรื่อง CORS เลย
+  //  🔑 และสำคัญกว่านั้น: ปลอดภัยกับ Edge รุ่นเก่า
+  //     รุ่นที่ยังไม่รู้จัก lang จะมองข้ามไปเอง ไม่พัง
+  //     🚫 ห้ามออกแบบให้ไฟล์หน้าเว็บ "ต้อง" ลง Edge ก่อนถึงจะใช้งานได้
+  //        ใครอัปไฟล์สลับลำดับครั้งเดียว คนทั้งบริษัทล็อกอินไม่ได้
+  if (!body.lang) {
+    body.lang = (typeof I18N !== 'undefined' && I18N.get() === 'en') ? 'en' : 'th';
+  }
 
   return fetch(SB.URL, {
     method: 'POST',
@@ -2918,11 +2931,6 @@ function sbCall(action, payload, timeoutMs) {
       'Content-Type': 'application/json',
       'apikey': SB.KEY,
       'Authorization': 'Bearer ' + SB.KEY,
-      // ── บอกฐานข้อมูลว่าตอนนี้ดูภาษาอะไร เพื่อเลือกชื่อไทย/อังกฤษ (ไฟล์ 129) ──
-      //  🔑 ใส่ที่นี่ที่เดียว ครอบคลุมทุกคำสั่งที่คุยกับหลังบ้าน
-      //  ⚠️ I18N อาจยังไม่โหลด (sbCall ถูกเรียกได้ก่อน) → ถือว่าไทย
-      //     🚫 อย่าอ้างถึง I18N ตรง ๆ จะพังทั้งแอปถ้าไฟล์ i18n.js ไม่ขึ้น
-      'X-SOMHR-Lang': (typeof I18N !== 'undefined' && I18N.get() === 'en') ? 'en' : 'th',
     },
     body: JSON.stringify({ action: action, payload: body }),
     cache: 'no-store',
@@ -3220,7 +3228,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.76.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.77.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
