@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.OT_JS_VERSION = '8.62.0';
+window.OT_JS_VERSION = '8.79.0';
 
 /* ═══════════════════════════════════════════════════════════════
  *  ot.js — Frontend ระบบ OT (SOM HR System)
@@ -876,6 +876,11 @@ function otเตือนธง(r) {
 
 // ════════ รายงาน OT ════════
 function loadOTReport() {
+  // ── ล้างรายชื่อที่ติ๊กไว้ทุกครั้งที่เข้าหน้า (ED ขอไว้ตอนทำหน้าขอแก้เวลา) ──
+  //  🚫 ถ้าค้างไว้ ผู้ใช้กดสร้างรายงานจะได้ของคนที่ไม่ได้ตั้งใจเลือก
+  //     โดยไม่มีอะไรบอก เพราะการ์ดอาจยังไม่ถูกวาดตอนนั้น
+  if (typeof filล้างติ๊ก === 'function') filล้างติ๊ก('otr');
+
   // ⚠️⚠️ ล้างตัวกรองฝ่าย/ประเภท/แผนกทุกครั้งที่เข้าหน้า — บทเรียนข้อ 66
   //    🚫 ถ้าไม่ล้าง ผู้ใช้กลับเข้ามาเจอรายงานที่กรองไว้โดยไม่เห็นว่ากรองอยู่
   OT.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
@@ -920,6 +925,19 @@ function loadOTReport() {
 }
 
 /** ชิปเปลี่ยน → เติม dropdown ใหม่ (รายชื่ออยู่ในมือแล้ว ไม่ถามเซิร์ฟเวอร์) */
+/** การติ๊กเปลี่ยน → อัปเดตปุ่มสร้างรายงาน
+ *  🚫 ปิดปุ่มเมื่อชิปกรองจนไม่เหลือใคร "และ" ยังไม่ติ๊กใคร
+ *     ไม่งั้นหน้าเว็บจะส่งรายชื่อว่างไป ซึ่งหลังบ้านตีความว่า "ทุกคน"
+ *     → รายงานออกมาตรงข้ามกับที่ผู้ใช้สั่งโดยสมบูรณ์ */
+function otติ๊กเปลี่ยน() {
+  const btn = document.getElementById('otr-run');
+  if (!btn) return;
+  const ติ๊ก = (typeof filคนที่ติ๊ก === 'function') ? filคนที่ติ๊ก('otr') : [];
+  if (ติ๊ก.length) { btn.disabled = false; return; }
+  const ผล = filคัด(OT.team || [], OT.fil);
+  btn.disabled = !!(ผล.ใช้ตัวกรอง && ผล.ผ่าน.length === 0);
+}
+
 function otFilChanged() { otFillReportDropdown(OT.team); }
 
 function otDeptNone() {
@@ -941,6 +959,13 @@ function otFillReportDropdown(list) {
     filวาดชิป('otr', people, OT.fil, otFilChanged);
     filบอกผล('otr-fil-note', ผลกรอง);
   }
+
+  // ── ติ๊กเลือกรายคน — เพิ่ม 4 ธ.ค. 2569 (ฟังก์ชันร่วมกับรายงานลา) ──
+  //  🔑 วาดหลังชิป เพราะรายชื่อที่ติ๊กได้ต้องเป็นชุดที่ชิปเหลือไว้
+  //  ✅ ชิปเปลี่ยน → otFilChanged เรียก otFillReportDropdown ซ้ำ → การ์ดนี้วาดใหม่เอง
+  //     จึงไม่ต้องต่อสายเพิ่มที่ otFilChanged
+  //  ⚠️ เงื่อนไขเดียวกับชิป — คนที่เห็นแต่ของตัวเองไม่ต้องมีการ์ดนี้
+  filวาดติ๊ก('otr', OT.seesAll && people.length > 1, people, otติ๊กเปลี่ยน);
 
   const wrap = sel.parentElement;
   if (people.length <= 1) { if (wrap) wrap.style.display = 'none'; return; }
@@ -1000,8 +1025,14 @@ function runOTReport() {
   // ── ชื่อที่จะส่งไปให้รายงาน (เหตุผลเต็มอยู่ใน leave.js ที่ runLeaveReport) ──
   //  🚫🚫 ห้ามส่งอาร์เรย์ว่าง — Edge แปลง [] เป็น null แล้ว ot_report_for
   //     ตีความว่า "ไม่กรอง = ทุกคน" ซึ่งตรงข้ามกับที่ผู้ใช้สั่ง
+  // ── ติ๊กไว้ = ชนะทุกอย่าง (เพิ่ม 4 ธ.ค. 2569) ──
+  //  🔑 ลำดับเดิมยังอยู่ครบ แค่เติมชั้นบนสุดเข้ามา
+  //     ติ๊กไว้ → เฉพาะคนที่ติ๊ก · ไม่ติ๊ก + มีชิป → ชิป · ไม่เลือกอะไร → ทุกคน
+  const otติ๊ก = (typeof filคนที่ติ๊ก === 'function') ? filคนที่ติ๊ก('otr') : [];
   let otEmpIds = null;
-  if (empVal) {
+  if (otติ๊ก.length) {
+    otEmpIds = otติ๊ก.map(x => String(x));
+  } else if (empVal) {
     otEmpIds = [empVal];
   } else if (OT.seesAll) {
     const ผล = filคัด(OT.team, OT.fil);

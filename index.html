@@ -2221,10 +2221,13 @@ textarea.inp{resize:vertical;min-height:60px}
   </div>
   <!-- ตัวกรองฝ่าย/ประเภท/แผนก — ขึ้นเฉพาะคนที่เห็นพนักงานทุกคน (ดูเหตุผลที่หน้ารายงานการลา) -->
   <div id="otr-fil-card"></div>
+  <!-- ติ๊กเลือกรายคน — เพิ่ม 4 ธ.ค. 2569 · ฟังก์ชันร่วมกับรายงานลา (filวาดติ๊ก) -->
+  <div id="otr-pick-card"></div>
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;gap:10px;margin-bottom:10px">
       <div style="flex:1"><label class="lbl">พนักงาน</label>
-        <select id="otr-f-emp" class="inp"><option value="">ทุกคน</option></select></div>
+        <!-- 🔑 ซ่อน ไม่ลบ — เหตุผลเดียวกับรายงานลา (4 ธ.ค. 2569) -->
+        <select id="otr-f-emp" class="inp" style="display:none"><option value="">ทุกคน</option></select></div>
     </div>
     <div style="display:flex;gap:10px;margin-bottom:10px">
       <div style="flex:1"><label class="lbl">ประเภท</label>
@@ -2643,12 +2646,17 @@ textarea.inp{resize:vertical;min-height:60px}
           ถ้าวางไว้ใต้ปุ่มค้นหา ผู้ใช้จะกดค้นหาไปก่อนที่จะเห็นชิป
        ⚠️ มาร์กอัปสร้างด้วย filวาดการ์ด() ไม่ได้เขียนไว้ที่นี่ -->
   <div id="lvr-fil-card"></div>
+  <!-- ติ๊กเลือกรายคน — เพิ่ม 4 ธ.ค. 2569 · ฟังก์ชันร่วมกับรายงานโอที (filวาดติ๊ก) -->
+  <div id="lvr-pick-card"></div>
 
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;gap:10px;margin-bottom:10px">
       <div style="flex:1">
         <label class="lbl">พนักงาน</label>
-        <select id="lvr-f-emp" class="inp"><option value="">ทุกคน</option></select>
+        <!-- 🔑 ซ่อน ไม่ลบ — การ์ดติ๊กด้านล่างทำหน้าที่นี้แล้ว (4 ธ.ค. 2569)
+             🚫 ลบทิ้งไม่ได้ เพราะมีโค้ดอ่าน .value อยู่หลายที่ จะพังเป็นลูกโซ่
+             ⚠️ ปล่อยค่าว่างไว้เสมอ = "ไม่เจาะจงคนเดียว" ลำดับเดิมจึงทำงานต่อได้ -->
+        <select id="lvr-f-emp" class="inp" style="display:none"><option value="">ทุกคน</option></select>
       </div>
     </div>
     <div style="display:flex;gap:10px;margin-bottom:10px">
@@ -3277,7 +3285,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.78.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.79.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -7313,6 +7321,176 @@ function filคัด(รายชื่อ, สถานะ) {
  *
  *  ⚠️ วาดครั้งเดียวต่อหน้า — ถ้าวาดซ้ำ ปุ่ม "ล้างแผนก" จะหลุดการผูกเหตุการณ์
  */
+/* ══════════════════════════════════════════════════════════════════
+ *  filติ๊ก — ติ๊กเลือกรายคนตามใจ (ใช้ร่วมกันระหว่างรายงานลาและโอที)
+ *
+ *  🔑 ทำไมเป็นฟังก์ชันร่วม ไม่ใช่ก๊อปปี้ไปสองที่
+ *     ตอนทำรายงานสรุปเคยเขียนนิยามคอลัมน์ซ้ำสองที่ แล้วด่านทดสอบ
+ *     หาจุดยึดไม่ได้ ต้องรวบเป็น lvคอลัมน์()/otคอลัมน์() ทีหลัง
+ *     🚫 ก๊อปตัวติ๊กไปสองที่จะเจอปัญหาเดียวกันแต่ใหญ่กว่า
+ *
+ *  🚫 ไม่แตะรายงานลงเวลา — มันมีตัวติ๊กของตัวเองที่ใช้งานดีอยู่แล้ว
+ *     และมีด่านคุมสามชุด (filrender · filreport · saboui 101 เคส)
+ *     การไปรวบโค้ดกับมันตอนนี้เสี่ยงเกินประโยชน์
+ *     ✅ ถ้าตัวนี้นิ่งแล้วค่อยรวบเป็นงานแยก
+ *
+ *  ลำดับความสำคัญตอนสร้างรายงาน (เหมือนเดิมทุกอย่าง แค่ N คนแทน 1 คน)
+ *    ติ๊กไว้        → เฉพาะคนที่ติ๊ก (ชนะชิป)
+ *    ไม่ติ๊ก + มีชิป → คนที่ชิปเหลือไว้
+ *    ไม่เลือกอะไร   → ทุกคนที่มีสิทธิ์เห็น
+ *
+ *  🚫🚫 ห้ามส่งอาร์เรย์ว่างไปให้หลังบ้านเด็ดขาด
+ *     Edge แปลง [] เป็น null แล้วฐานข้อมูลตีความว่า "ทุกคน"
+ *     → ผู้ใช้กรองจนไม่เหลือใคร แต่ได้รายงานของทุกคน ตรงข้ามกับที่สั่ง
+ * ══════════════════════════════════════════════════════════════════ */
+
+/* คนที่ติ๊กไว้ แยกตามหน้า: { lvr: {รหัส:true}, otr: {...} } */
+var filติ๊กไว้ = {};
+
+/** รหัสที่ติ๊กไว้ของหน้านั้น — คืนอาร์เรย์ (ว่าง = ยังไม่ติ๊กใคร) */
+function filคนที่ติ๊ก(ชื่อหน้า) {
+  return Object.keys(filติ๊กไว้[ชื่อหน้า] || {});
+}
+
+/** ล้างที่ติ๊กไว้ — เรียกตอนเข้าหน้าใหม่ทุกครั้ง
+ *  ⚠️ ED ขอไว้ตอนทำหน้าขอแก้เวลา: เข้าหน้าใหม่ต้องไม่ค้างรายชื่อเดิม
+ *     🚫 ค้างไว้แล้วผู้ใช้กดสร้างรายงาน จะได้ของคนที่ไม่ได้ตั้งใจเลือก */
+function filล้างติ๊ก(ชื่อหน้า) {
+  filติ๊กไว้[ชื่อหน้า] = {};
+}
+
+/** วาดการ์ดติ๊กเลือกรายคน
+ *  @param ชื่อหน้า   'lvr' หรือ 'otr' — ต้องมี <div id="{ชื่อหน้า}-pick-card">
+ *  @param เห็นทุกคน  false = ซ่อนและล้างทิ้ง (คนที่เห็นแต่ของตัวเอง)
+ *  @param รายชื่อ    [{id, name, department, shift}]
+ *  @param เมื่อเปลี่ยน ฟังก์ชันเรียกเมื่อการติ๊กเปลี่ยน (ใช้อัปเดตปุ่ม)
+ */
+function filวาดติ๊ก(ชื่อหน้า, เห็นทุกคน, รายชื่อ, เมื่อเปลี่ยน) {
+  var กล่อง = document.getElementById(ชื่อหน้า + '-pick-card');
+  if (!กล่อง) return false;
+
+  if (!เห็นทุกคน) {
+    // 🔑 ล้างทิ้งจริง ไม่ใช่แค่ซ่อน — กันรายชื่อค้างจากผู้ใช้คนก่อน
+    //    (เปลี่ยนบัญชีในเครื่องเดียวกันเกิดขึ้นจริงตอนทดสอบชิป)
+    กล่อง.innerHTML = '';
+    filล้างติ๊ก(ชื่อหน้า);
+    return false;
+  }
+
+  if (!filติ๊กไว้[ชื่อหน้า]) filติ๊กไว้[ชื่อหน้า] = {};
+
+  กล่อง.innerHTML =
+    '<div class="card" style="padding:14px">' +
+      '<div style="font-size:12px;color:var(--tx2);margin-bottom:10px;font-weight:500">' +
+        'เลือกรายชื่อ<span style="color:var(--tx3);font-weight:400"> — ไม่เลือก = ทั้งหมด</span>' +
+      '</div>' +
+      '<input class="inp" id="' + ชื่อหน้า + '-pick-search" placeholder="ค้นหาชื่อหรือรหัส" style="margin-bottom:8px">' +
+      '<div style="display:flex;gap:6px;margin-bottom:8px">' +
+        '<button class="btn o" id="' + ชื่อหน้า + '-pick-all" style="flex:1;font-size:12px;padding:6px">เลือกทั้งหมด</button>' +
+        '<button class="btn o" id="' + ชื่อหน้า + '-pick-none" style="flex:1;font-size:12px;padding:6px">ล้างที่เลือก</button>' +
+      '</div>' +
+      '<div id="' + ชื่อหน้า + '-pick-list" style="max-height:200px;overflow-y:auto"></div>' +
+      '<div id="' + ชื่อหน้า + '-pick-count" style="font-size:11px;color:var(--tx3);margin-top:8px"></div>' +
+    '</div>';
+
+  /* รายชื่อที่แสดง = ชุดเดียวกับที่รายงานจะใช้
+     ⚠️ ต้องผ่านชิปก่อน ไม่งั้น "เลือกทั้งหมด" จะเลือกคนที่ชิปตัดออกไปแล้ว
+        🚫 ซึ่งทำให้รายงานมีคนที่ผู้ใช้กรองทิ้งไปแล้ว โดยไม่มีอะไรบอก */
+  function ชุดที่ใช้ได้() {
+    var ฐาน = รายชื่อ || [];
+    try {
+      var สถานะ = (ชื่อหน้า === 'lvr') ? (window.LV && LV.fil) : (window.OT && OT.fil);
+      if (สถานะ && typeof filคัด === 'function') {
+        var ผล = filคัด(ฐาน, สถานะ);
+        if (ผล && ผล.ผ่าน) return ผล.ผ่าน;
+      }
+    } catch (e) { /* ชิปยังไม่พร้อม — ใช้รายชื่อเต็ม */ }
+    return ฐาน;
+  }
+
+  function วาดรายการ() {
+    var ช่อง = document.getElementById(ชื่อหน้า + '-pick-search');
+    var q = ((ช่อง && ช่อง.value) || '').toLowerCase().trim();
+    var ชุด = ชุดที่ใช้ได้().filter(function (m) {
+      if (!q) return true;
+      return String(m.name || '').toLowerCase().indexOf(q) >= 0 ||
+             String(m.id || '').toLowerCase().indexOf(q) >= 0;
+    });
+    var list = document.getElementById(ชื่อหน้า + '-pick-list');
+    if (!list) return;
+    if (!ชุด.length) {
+      list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--tx3);font-size:13px">ไม่พบพนักงาน</div>';
+    } else {
+      var html = '';
+      ชุด.forEach(function (m) {
+        var ติ๊ก = !!filติ๊กไว้[ชื่อหน้า][m.id];
+        html += '<div class="exp-row ' + (ติ๊ก ? 'sel' : '') + '" data-id="' + m.id + '">' +
+                  '<div class="exp-cb">' + (ติ๊ก ? '✓' : '') + '</div>' +
+                  '<div style="flex:1;min-width:0">' +
+                    '<div class="exp-nm">' + (m.name || m.id) + '</div>' +
+                    '<div class="exp-meta">' + m.id +
+                      (m.department ? ' · ' + m.department : '') + '</div>' +
+                  '</div></div>';
+      });
+      list.innerHTML = html;
+      list.querySelectorAll('.exp-row').forEach(function (row) {
+        row.addEventListener('click', function () {
+          var id = row.getAttribute('data-id');
+          if (filติ๊กไว้[ชื่อหน้า][id]) delete filติ๊กไว้[ชื่อหน้า][id];
+          else filติ๊กไว้[ชื่อหน้า][id] = true;
+          วาดรายการ();
+          นับ();
+          if (typeof เมื่อเปลี่ยน === 'function') เมื่อเปลี่ยน();
+        });
+      });
+    }
+    นับ();
+  }
+
+  function นับ() {
+    var el = document.getElementById(ชื่อหน้า + '-pick-count');
+    if (!el) return;
+    var n = filคนที่ติ๊ก(ชื่อหน้า).length;
+    if (n > 0) { el.textContent = 'เลือกแล้ว ' + n + ' คน'; return; }
+    /* ⚠️ "ว่าง = ทั้งหมด" ไม่จริงเมื่อมีชิป — ต้องบอกให้ตรงความจริง
+       🚫 ข้อความที่ไม่ตรงทำให้ผู้ใช้เชื่อผิดว่ารายงานครอบคลุมทุกคน */
+    var เหลือ = ชุดที่ใช้ได้().length;
+    var เต็ม = (รายชื่อ || []).length;
+    el.textContent = (เหลือ < เต็ม)
+      ? 'ยังไม่เลือกรายคน (ว่าง = ทุกคนที่ชิปเหลือไว้ ' + เหลือ + ' คน)'
+      : 'ยังไม่เลือกรายคน (ว่าง = ทุกคน ' + เต็ม + ' คน)';
+  }
+
+  var ค้น = document.getElementById(ชื่อหน้า + '-pick-search');
+  if (ค้น) ค้น.addEventListener('input', วาดรายการ);
+
+  var ทั้งหมด = document.getElementById(ชื่อหน้า + '-pick-all');
+  if (ทั้งหมด) ทั้งหมด.addEventListener('click', function () {
+    /* 🔑 เลือกเฉพาะคนที่ "ชิปเหลือไว้" ไม่ใช่ทุกคนในระบบ */
+    ชุดที่ใช้ได้().forEach(function (m) { filติ๊กไว้[ชื่อหน้า][m.id] = true; });
+    วาดรายการ();
+    if (typeof เมื่อเปลี่ยน === 'function') เมื่อเปลี่ยน();
+  });
+
+  var ล้าง = document.getElementById(ชื่อหน้า + '-pick-none');
+  if (ล้าง) ล้าง.addEventListener('click', function () {
+    filล้างติ๊ก(ชื่อหน้า);
+    วาดรายการ();
+    if (typeof เมื่อเปลี่ยน === 'function') เมื่อเปลี่ยน();
+  });
+
+  /* เปิดให้ฝั่งลา/โอทีสั่งวาดใหม่เมื่อชิปเปลี่ยน */
+  filวาดติ๊ก['วาดใหม่' + ชื่อหน้า] = วาดรายการ;
+  วาดรายการ();
+  return true;
+}
+
+/** สั่งวาดรายการใหม่ — ใช้เมื่อชิปเปลี่ยน รายชื่อที่เลือกได้จึงเปลี่ยนตาม */
+function filติ๊กวาดใหม่(ชื่อหน้า) {
+  var f = filวาดติ๊ก['วาดใหม่' + ชื่อหน้า];
+  if (typeof f === 'function') f();
+}
+
 function filวาดการ์ด(ชื่อหน้า, เห็นทุกคน, ล้างแผนก) {
   var กล่อง = document.getElementById(ชื่อหน้า + '-fil-card');
   if (!กล่อง) return false;
@@ -12148,8 +12326,8 @@ applyLogo();
      🚫 ไม่แตะข้อความไทยเดิมสักคำ · ผู้ใช้ภาษาไทยไม่มีภาระเพิ่ม -->
 <script src="i18n-dict.js?v=8.75.0"></script>
 <script src="i18n.js?v=8.75.0"></script>
-<script src="leave.js?v=8.62.0"></script>
-<script src="ot.js?v=8.62.0"></script>
+<script src="leave.js?v=8.79.0"></script>
+<script src="ot.js?v=8.79.0"></script>
 <script src="payroll.js?v=8.17.1"></script>
 <script>
   // ผูก event ระบบลา หลัง leave.js โหลดเสร็จ
