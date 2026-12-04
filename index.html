@@ -149,6 +149,8 @@ nav{position:fixed;top:0;left:0;right:0;z-index:100;height:52px;background:rgba(
 .sb-step.done .sb-lbl{color:var(--ok)}
 
 .field{margin-bottom:13px}
+/* ดอกจันช่องบังคับกรอก — เพิ่ม 4 ธ.ค. 2569 */
+.req{color:#dc2626;font-weight:700;margin-left:2px}
 .field label{display:block;font-size:13px;font-weight:600;letter-spacing:0;color:var(--tx2);margin-bottom:7px}
 .inp{width:100%;padding:12px 14px;background:var(--sf2);border:1px solid var(--bd2);border-radius:8px;color:var(--tx);font-size:15px;font-family:var(--fn);outline:none;transition:border-color .15s;-webkit-appearance:none}
 .inp:focus{border-color:var(--ac)}
@@ -997,9 +999,15 @@ textarea.inp{resize:vertical;min-height:60px}
 
       <input type="hidden" id="hremp-empid-locked">
 
-      <div class="field"><label>รหัสพนักงาน (แก้ไม่ได้)</label>
+      <!-- ══════════════════════════════════════════════════════
+           ดอกจันแดง = ช่องบังคับกรอก — เพิ่ม 4 ธ.ค. 2569
+           🔑 กติกาจริงอยู่ที่ ตรวจฟอร์มพนักงาน() ไม่ใช่ที่ดอกจันนี้
+              ดอกจันเป็นแค่การบอกผู้ใช้ ไม่ได้บังคับอะไรเอง
+              🚫 เพิ่ม/ลดช่องบังคับต้องแก้ทั้งสองที่ ไม่งั้นบอกไม่ตรงกับที่บังคับ
+           ══════════════════════════════════════════════════════ -->
+      <div class="field"><label>รหัสพนักงาน (แก้ไม่ได้) <span class="req">*</span></label>
         <input class="inp" id="hremp-f-empid" disabled style="opacity:.6"></div>
-      <div class="field"><label>ชื่อ-นามสกุล</label>
+      <div class="field"><label>ชื่อ-นามสกุล <span class="req">*</span></label>
         <input class="inp" id="hremp-f-fullname" placeholder="ชื่อ นามสกุล"></div>
       <!-- ⚠️ คำนำหน้าอยู่คอลัมน์ C แยกจากชื่อ-นามสกุล (B)
            ของจริงฝ่ายบุคคลบางคนพิมพ์ "นาย มงคล ศรีไทยสุข" ลงช่องชื่อด้วย
@@ -1057,15 +1065,39 @@ textarea.inp{resize:vertical;min-height:60px}
         <div id="hremp-cost-note" style="display:none;font-size:11px;margin-top:4px"></div></div>
       <div class="field"><label>เบอร์โทร</label>
         <input class="inp" id="hremp-f-phone" inputmode="tel" placeholder="08x-xxx-xxxx"></div>
-      <div class="field"><label>อีเมล</label>
-        <input class="inp" id="hremp-f-email" type="email" placeholder="email@example.com"></div>
-      <div class="field"><label>วันที่เริ่มงาน</label>
+      <div class="field"><label>อีเมล <span class="req">*</span></label>
+        <input class="inp" id="hremp-f-email" type="email" placeholder="email@example.com">
+        <!-- ⚠️ ของจริง 19 พ.ย. 2569: มี 3 ท่านเป็น DIRECTOR ที่ยังไม่มีอีเมล
+             ถ้าบังคับทุกคน ฝ่ายบุคคลจะแก้ข้อมูลสามท่านนั้นไม่ได้เลย
+             แม้แต่แก้เบอร์โทรก็ไม่ได้ จึงยกเว้นไว้ -->
+        <div style="font-size:11px;opacity:.7;margin-top:4px">ยกเว้นสถานะ DIRECTOR และ ADMIN</div></div>
+      <div class="field"><label>วันที่เริ่มงาน <span class="req">*</span></label>
         <input class="inp" id="hremp-f-startdate" placeholder="วว/ดด/ปปปป" inputmode="numeric" maxlength="10"></div>
       <!-- ⚠️ วันเกิดเป็นข้อมูลส่วนบุคคล เปิดเฉพาะหน้านี้ (ฝ่ายบุคคล)
            🚫 ห้ามเติมลงรายงานที่ส่งต่อ หรือหน้าจอฝั่งพนักงาน -->
       <div class="field"><label>วันเกิด</label>
         <input class="inp" id="hremp-f-birthdate" placeholder="วว/ดด/ปปปป" inputmode="numeric" maxlength="10"></div>
-      <div class="field"><label>กะ</label>
+      <!-- ══════════════════════════════════════════════════════
+           ผู้ติดต่อฉุกเฉิน — เพิ่ม 4 ธ.ค. 2569 (ต้องมีไฟล์ 130 + Code.gs คู่กัน)
+           ⚠️⚠️ ข้อมูลของ "บุคคลที่สาม" (ญาติพนักงาน) ที่ไม่ได้เป็นคู่สัญญา
+              🚫 ห้ามส่งออกหน้าจอพนักงานคนอื่น · ห้ามติดไปในรายงานที่ส่งต่อ
+                 ห้ามใส่ใน CSV ที่ดาวน์โหลดทั่วไป — เปิดเฉพาะหน้านี้เท่านั้น
+           🔑 ไม่บังคับกรอก — ฝ่ายบุคคลต้องรอสำรวจข้อมูลจากพนักงานก่อน
+              ถ้าบังคับจะแก้ข้อมูลอะไรไม่ได้เลยทั้ง 87 คน
+           ══════════════════════════════════════════════════════ -->
+      <div id="hremp-emg-card" style="border:1px solid var(--bd);border-radius:10px;padding:12px;margin:14px 0">
+        <div style="font-size:12px;font-weight:600;margin-bottom:10px">ผู้ติดต่อฉุกเฉิน
+          <span style="font-weight:400;opacity:.65">(ไม่บังคับ)</span></div>
+        <div class="field"><label>ชื่อผู้ติดต่อ</label>
+          <input class="inp" id="hremp-f-emgname" placeholder="ชื่อ นามสกุล"></div>
+        <div class="field"><label>ความสัมพันธ์</label>
+          <input class="inp" id="hremp-f-emgrelation" placeholder="บิดา / มารดา / คู่สมรส / พี่น้อง"></div>
+        <div class="field"><label>เบอร์ติดต่อ</label>
+          <input class="inp" id="hremp-f-emgphone" inputmode="tel" placeholder="08x-xxx-xxxx"></div>
+        <div id="hremp-emg-note" style="display:none;font-size:11px;margin-top:6px;opacity:.8"></div>
+      </div>
+
+      <div class="field"><label>กะ <span class="req">*</span></label>
         <select class="inp" id="hremp-f-shift">
           <option value="A">A — เช้า (08:30–18:00)</option>
           <option value="B">B — กลางคืน (20:30–06:00)</option>
@@ -1122,7 +1154,24 @@ textarea.inp{resize:vertical;min-height:60px}
     <div class="card" id="hremp-actions" style="padding:14px;order:3">
       <div style="font-size:12px;color:var(--tx2);margin-bottom:10px;font-weight:500">จัดการบัญชี</div>
       <div style="display:grid;gap:8px">
-        <button class="btn o" id="hremp-reset-device">รีเซ็ต Device (เปลี่ยนมือถือ)</button>
+        <!-- ══════════════════════════════════════════════════════
+             🚫🚫 ซ่อนปุ่มรีเซ็ต Device — 4 ธ.ค. 2569
+             เหตุผล: ระบบผูกอุปกรณ์ "ปิดอยู่ทั้งหมด" (DEVICE_CHECK ใน Code.gs
+             ทั้งสี่ตัวเป็น false) และฝั่ง Edge ซึ่งเป็นเส้นทางล็อกอินจริง
+             ไม่เทียบ device_id เลย → emp_reset_device ล้างช่องที่ไม่มีใครอ่าน
+             = ปุ่มนี้ไม่ได้ทำอะไรเลย แต่ตอบว่า "เรียบร้อย ผูกอุปกรณ์ใหม่ได้แล้ว"
+             ฝ่ายบุคคลจะเชื่อว่าแก้ปัญหาให้พนักงานแล้ว แล้วหาสาเหตุผิดทาง
+             🔑 ปุ่มที่ไม่ทำอะไรแต่บอกว่าทำแล้ว แย่กว่าไม่มีปุ่ม
+
+             ⚠️ ทำไมระบบผูกอุปกรณ์ถึงปิด (ED อธิบาย 4 ธ.ค. 2569):
+                เว็บแอปทำงานบนเบราว์เซอร์ และ "แต่ละเบราว์เซอร์นับเป็นคนละเครื่อง"
+                พนักงานเปิดคนละเบราว์เซอร์กับที่ลงทะเบียนก็ใช้งานไม่ได้
+                → เป็นข้อจำกัดเชิงสถาปัตยกรรม ไม่ใช่การปิดชั่วคราว
+
+             🔑 ซ่อน ไม่ลบ — วันหน้าถ้าเปิด DEVICE_CHECK ปุ่มนี้จะจำเป็นทันที
+                เอากลับมาได้โดยถอด display:none ออกบรรทัดเดียว
+             ══════════════════════════════════════════════════════ -->
+        <button class="btn o" id="hremp-reset-device" style="display:none">รีเซ็ต Device (เปลี่ยนมือถือ)</button>
         <div style="font-size:11px;color:var(--tx3);margin:-4px 0 2px;line-height:1.5">ตอนนี้ระบบปิดการตรวจอุปกรณ์อยู่ พนักงานใช้เครื่องไหนก็ล็อกอินได้ ปุ่มนี้จึงยังไม่มีผลกับการใช้งาน</div>
         <button class="btn o" id="hremp-reset-pw">รีเซ็ตรหัสผ่าน (ลงทะเบียนใหม่)</button>
         <button class="btn o" id="hremp-toggle-status">เปิด/ปิดบัญชี</button>
@@ -3228,7 +3277,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.77.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.78.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -9693,6 +9742,13 @@ function fillEmployeeForm(emp, mode) {
   document.getElementById('hremp-f-empid').dataset.status = emp.status || '';
   document.getElementById('hremp-f-position').value   = emp.position || '';
   document.getElementById('hremp-f-nickname').value   = emp.nickname || '';
+  // ── ผู้ติดต่อฉุกเฉิน — เพิ่ม 4 ธ.ค. 2569 ──
+  // 🔑 ต้องเติมค่ากลับด้วย ไม่ใช่แค่ส่งไปบันทึก
+  //    ถ้าไม่เติม ฝ่ายบุคคลจะกรอก บันทึก แล้วเปิดมาเห็นว่าง
+  //    → คิดว่าระบบไม่บันทึก ซึ่งแย่กว่าไม่มีช่องให้กรอกเลย
+  document.getElementById('hremp-f-emgname').value     = emp.emergencyName || '';
+  document.getElementById('hremp-f-emgrelation').value = emp.emergencyRelation || '';
+  document.getElementById('hremp-f-emgphone').value    = emp.emergencyPhone || '';
   document.getElementById('hremp-f-fullnameen').value = emp.fullNameEn || '';
   // ── เพิ่ม 26 พ.ย. 2569 ──
   // ⚠️⚠️ ค่าที่ส่งมาต้องตรงกับ value ของ option เป๊ะ ไม่งั้น select จะว่าง
@@ -9798,6 +9854,15 @@ function hrCollectFields() {
     costType:   document.getElementById('hremp-f-costtype').value.trim(),
     // ⚠️ วันเกิดส่งเป็น ค.ศ. yyyy-MM-dd เหมือนช่องวันที่อื่น ไม่ส่งข้อความดิบ
     birthDate:  hrThaiToISO(document.getElementById('hremp-f-birthdate').value),
+    // ── ผู้ติดต่อฉุกเฉิน — เพิ่ม 4 ธ.ค. 2569 ──
+    // ⚠️⚠️ ต้องมีไฟล์ 130 ฝั่งฐานข้อมูล + Code.gs คู่กัน ไม่งั้นค่าจะ "เงียบหาย"
+    //    (บันทึกสำเร็จ ไม่มี error แต่ค่าไม่เปลี่ยน — อันตรายกว่าฟ้อง)
+    // 🚫 ห้ามเติมสามบรรทัดนี้ลงใน fields ของหน้าต่างอื่น (ปิดบัญชี/เปลี่ยนสถานะ)
+    //    กติกาฝั่งฐานคือ "ส่ง key มา = แก้" ถ้าหน้าอื่นส่งค่าว่างมาด้วย
+    //    ข้อมูลผู้ติดต่อฉุกเฉินจะถูกล้างทิ้งทุกครั้งที่แก้สถานะใครก็ตาม
+    emergencyName:     document.getElementById('hremp-f-emgname').value.trim(),
+    emergencyRelation: document.getElementById('hremp-f-emgrelation').value.trim(),
+    emergencyPhone:    document.getElementById('hremp-f-emgphone').value.trim(),
     // ⚠️ ไม่ส่ง endDate/endReason/endNote ตรงนี้โดยเจตนา
     //    ข้อมูลพ้นสภาพแก้ได้ทางเดียวคือหน้าต่างที่เปิดจากปุ่ม "ปิดบัญชี (ลาออก)"
     //    ถ้าส่งมาด้วย ปุ่ม "บันทึกข้อมูล" จะทับข้อมูลลาออกทุกครั้งที่กด
