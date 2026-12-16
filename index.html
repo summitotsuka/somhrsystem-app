@@ -2529,6 +2529,12 @@ textarea.inp{resize:vertical;min-height:60px}
     <button class="btn o sm payrep-escope active" data-scope="all" onclick="payrepSetEmpScope('all')" style="width:auto;padding:8px 16px">ทั้งหมด</button>
     <button class="btn o sm payrep-escope" data-scope="pick" onclick="payrepSetEmpScope('pick')" style="width:auto;padding:8px 16px">เลือกพนักงาน</button>
   </div>
+  <!-- ── ตัวกรอง ฝ่าย · ประเภท · แผนก (16 ธ.ค. 2569) ──
+       🔑 การ์ดนี้ payroll.js วาดเองด้วย filวาดการ์ด('payrep', ...)
+          ฟังก์ชันร่วมกับรายงานลา/โอที/ลงเวลา — ห้ามเขียนชิปซ้ำที่นี่
+       ⚠️ อยู่นอก payrep-emp-box เพราะชิปต้องมีผลทั้งตอน "ทั้งหมด"
+          และตอน "เลือกพนักงาน" (ดูกติกาใน payrepRun) -->
+  <div id="payrep-fil-card" style="margin-bottom:12px"></div>
   <div id="payrep-emp-box" style="display:none;margin-bottom:16px">
     <input type="text" id="payrep-emp-search" placeholder="ค้นหารหัส/ชื่อ..." oninput="payrepFilterEmp(this.value)" style="width:100%;padding:9px 12px;border:1px solid var(--bd2);border-radius:9px;font-family:var(--fn);font-size:14px;margin-bottom:8px">
     <div id="payrep-emp-list" style="background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px;max-height:200px;overflow-y:auto"></div>
@@ -3285,7 +3291,7 @@ function checkinAllowedForShift(shift) {
 }
 
 // เวอร์ชันของโปรแกรม (แสดงบน UI เพื่อติดตามรุ่น)
-const APP_VERSION = '8.79.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
+const APP_VERSION = '8.80.0';   // รุ่นของ index.html เอง (โชว์มุมบน)
 // ── ไฟล์ย่อยมีรุ่นของตัวเอง ──
 // แก้ไฟล์ไหน ก็ขยับเลข ?v= ของไฟล์นั้นในแท็ก <script> ท้ายไฟล์
 // แล้วขยับ *_JS_VERSION บรรทัดแรกของไฟล์นั้นให้ตรงกัน — อัปโหลดเฉพาะไฟล์ที่แก้
@@ -12328,7 +12334,7 @@ applyLogo();
 <script src="i18n.js?v=8.75.0"></script>
 <script src="leave.js?v=8.79.0"></script>
 <script src="ot.js?v=8.79.0"></script>
-<script src="payroll.js?v=8.17.1"></script>
+<script src="payroll.js?v=8.80.0"></script>
 <script>
   // ผูก event ระบบลา หลัง leave.js โหลดเสร็จ
   if (typeof initLeaveBindings === 'function') initLeaveBindings();

@@ -1055,11 +1055,15 @@ function doPayTgSend() {
 // ════════════════════════════════════════════════
 //  รายงานเงินเดือน (frontend)
 // ════════════════════════════════════════════════
-const PAYREP = { periodScope: 'all', empScope: 'all', meta: null, lastResult: null };
+const PAYREP = { periodScope: 'all', empScope: 'all', meta: null, lastResult: null,
+                 // ── ตัวกรองการ์ดชิป (16 ธ.ค. 2569) — ใช้ฟังก์ชันร่วมกับรายงานลา/โอที ──
+                 fil: { ฝ่าย: {}, ประเภท: {}, แผนก: {} } };
 
 function loadPayReport() {
   // reset
   PAYREP.periodScope = 'all'; PAYREP.empScope = 'all'; PAYREP.lastResult = null;
+  // 🔑 ล้างชิปที่ค้างจากการเปิดหน้าครั้งก่อน (เหมือนรายงานลา/โอที)
+  PAYREP.fil = { ฝ่าย: {}, ประเภท: {}, แผนก: {} };
   document.getElementById('payrep-result').innerHTML = '';
   payrepSyncScopeUI();
   // โหลด meta (งวด/คน/คอลัมน์)
@@ -1099,14 +1103,66 @@ function renderPayrepPeriods(periods) {
     </label>`).join('') || '<div style="color:var(--tx3);font-size:13px">ไม่มีงวด</div>';
 }
 
+function payrepFilChanged() { renderPayrepEmps((PAYREP.meta && PAYREP.meta.people) || []); }
+function payrepDeptNone() { PAYREP.fil.แผนก = {}; payrepFilChanged(); }
+
+// 🔑 คนที่ชิปเหลือไว้ — ใช้ทั้งตอนวาดรายชื่อและตอนกดออกรายงาน
+//    🚫 สองที่นี้ต้องใช้ตัวเดียวกัน ไม่งั้นที่เห็นกับที่ได้ไม่ตรงกัน
+// 🔑🔑 "ชิปมีผลอยู่ไหม" ต้องถามที่เดียว
+//    🚫 เคยพลาด: payrepRun ถาม filคัด ตรง ๆ ส่วน payrepคนผ่านชิป กัน
+//       filterReady อีกชั้น → ตอนอ่านทะเบียนไม่ได้แต่มีชิปค้าง
+//       จะส่งรหัสทุกคนออกไปแทนที่จะส่ง [] (ด่าน payfilrender ⑧ จับได้)
+function payrepใช้ชิป() {
+  if (!PAYREP.meta || PAYREP.meta.filterReady === false) return false;
+  return filคัด(PAYREP.meta.people || [], PAYREP.fil).ใช้ตัวกรอง;
+}
+
+function payrepคนผ่านชิป() {
+  const people = (PAYREP.meta && PAYREP.meta.people) || [];
+  if (!payrepใช้ชิป()) return people;
+  return filคัด(people, PAYREP.fil).ผ่าน;
+}
+
 function renderPayrepEmps(people) {
   const box = document.getElementById('payrep-emp-list');
   if (!box) return;
-  box.innerHTML = people.map(p => `
+
+  // ── การ์ดชิป ฝ่าย · ประเภท · แผนก ──
+  // ⚠️ ถ้าหลังบ้านอ่านทะเบียนไม่ได้ (filterReady=false) จะไม่วาดการ์ด
+  //    🔑 ดีกว่าวาดการ์ดเปล่า ๆ แล้วผู้ใช้เข้าใจว่า "ไม่มีใครอยู่แผนกนี้"
+  const พร้อม = !!(PAYREP.meta && PAYREP.meta.filterReady !== false && people.length > 1);
+  const มีชิป = filวาดการ์ด('payrep', พร้อม, payrepDeptNone);
+  let ผลกรอง = { ผ่าน: people, ตัดออก: 0, ใช้ตัวกรอง: false };
+  if (มีชิป) {
+    ผลกรอง = filคัด(people, PAYREP.fil);
+    filวาดชิป('payrep', people, PAYREP.fil, payrepFilChanged);
+    filบอกผล('payrep-fil-note', ผลกรอง);
+
+    // ── ⚠️⚠️ เตือนเฉพาะของรายงานเงินเดือน ──
+    //    เงินเดือนเป็นหลักฐานย้อนหลัง คนที่ลาออกและถูกลบจากทะเบียนแล้ว
+    //    จะไม่มี ฝ่าย/ประเภท/แผนก → ชิปใด ๆ ตัดเขาออกทันที
+    //    🚫 ถ้าไม่บอก ยอดรวมจะขาดคนไปโดยที่ตัวเลขยังดูสมเหตุสมผล
+    const ไม่มีสังกัด = ผลกรอง.ใช้ตัวกรอง
+      ? people.filter(p => !String(p.division || '').trim() &&
+                           !String(p.department || '').trim()).length
+      : 0;
+    const note = document.getElementById('payrep-fil-note');
+    if (note && ไม่มีสังกัด > 0) {
+      note.innerHTML += '<div style="color:var(--wn,#b45309);margin-top:6px">' +
+        '⚠️ มี ' + ไม่มีสังกัด + ' คนในชีตเงินเดือนที่ไม่อยู่ในทะเบียนพนักงานแล้ว ' +
+        '(เช่น ลาออกและถูกลบ) — ตัวกรองจะตัดคนกลุ่มนี้ออกเสมอ ' +
+        'ถ้าต้องการยอดครบ ให้ล้างตัวกรองทั้งหมด</div>';
+    }
+  }
+
+  const แสดง = ผลกรอง.ผ่าน;
+  box.innerHTML = แสดง.map(p => `
     <label class="payrep-emp-row" data-search="${payEsc((p.empId + ' ' + p.name).toLowerCase())}" style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:14px">
       <input type="checkbox" class="payrep-emp-chk" value="${payEsc(p.empId)}">
       <span>${payEsc(p.empId)} · ${payEsc(p.name)}</span>
-    </label>`).join('') || '<div style="color:var(--tx3);font-size:13px">ไม่มีข้อมูล</div>';
+    </label>`).join('') ||
+    ('<div style="color:var(--tx3);font-size:13px">' +
+     (ผลกรอง.ใช้ตัวกรอง ? 'ไม่มีใครตรงกับตัวกรองที่เลือก' : 'ไม่มีข้อมูล') + '</div>');
 }
 function payrepFilterEmp(q) {
   q = (q || '').toLowerCase().trim();
@@ -1136,8 +1192,20 @@ function payrepCheckAllCols(checked) {
 function payrepRun() {
   const periodIds = (PAYREP.periodScope === 'pick')
     ? Array.from(document.querySelectorAll('.payrep-period-chk:checked')).map(c => c.value) : [];
-  const empIds = (PAYREP.empScope === 'pick')
-    ? Array.from(document.querySelectorAll('.payrep-emp-chk:checked')).map(c => c.value) : [];
+  // ── 🔑🔑 ชิปต้องมีผลแม้ขอบเขตเป็น "ทั้งหมด" ──
+  //    🚫 เดิมถ้าเลือก "ทั้งหมด" จะส่ง [] = ทุกคน ชิปที่ติ๊กไว้ไม่มีผลเลย
+  //       ผู้ใช้เห็นรายชื่อถูกกรองบนจอ แต่รายงานออกมาทุกคน = ที่เห็นกับที่ได้ไม่ตรง
+  //    ✅ กติกา: ติ๊กรายคน → รายคนชนะ · ไม่ติ๊กแต่มีชิป → คนที่ชิปเหลือไว้
+  //              ไม่ติ๊กไม่มีชิป → ส่ง [] = ทุกคน (เหมือนเดิม)
+  let empIds = [];
+  if (PAYREP.empScope === 'pick') {
+    empIds = Array.from(document.querySelectorAll('.payrep-emp-chk:checked')).map(c => c.value);
+  } else if (payrepใช้ชิป()) {
+    empIds = payrepคนผ่านชิป().map(p => String(p.empId));
+    // ⚠️ ชิปกรองจนไม่เหลือใคร — ต้องหยุด ไม่ใช่ส่ง [] ซึ่งแปลว่า "ทุกคน"
+    //    🚫 ถ้าปล่อยผ่าน ผู้ใช้จะได้รายงานทุกคนทั้งที่กรองจนว่าง
+    if (!empIds.length) { showToast('ตัวกรองไม่เหลือพนักงานเลย'); return; }
+  }
   const colKeys = Array.from(document.querySelectorAll('.payrep-col-chk:checked')).map(c => c.value);
 
   if (PAYREP.periodScope === 'pick' && !periodIds.length) { showToast('เลือกงวดก่อน'); return; }
