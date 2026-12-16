@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.PAYROLL_JS_VERSION = '8.80.1';
+window.PAYROLL_JS_VERSION = '8.80.2';
 
 /* ═══════════════════════════════════════════════════════════════
  *  payroll.js — Frontend สลิปเงินเดือน (SOM HR System)
@@ -1141,10 +1141,12 @@ function renderPayrepEmps(people) {
   const กล่องแจ้ง = document.getElementById('payrep-fil-card');
   if (!พร้อม && PAYREP.meta && people.length > 1 && กล่องแจ้ง) {
     // 🔑 บอกสาเหตุให้ตรง ไม่ใช่เงียบ
+    // 🔑 โชว์รุ่นที่หลังบ้านรายงานตัวเองมา — เลิกเดาว่าเครื่องรันโค้ดไหน
+    const รุ่นหลังบ้าน = PAYREP.meta.metaVersion || '(ไม่บอกรุ่น = รุ่นเก่า)';
     const เหตุ = (PAYREP.meta.filterReady === false)
       ? (PAYREP.meta.filterError || 'อ่านทะเบียนพนักงานไม่ได้')
-      : 'หลังบ้านยังเป็นรุ่นเก่า — วางโค้ด Payroll.gs แล้วต้องสร้าง Deployment ใหม่ด้วย ' +
-        '(Apps Script ตรึงเว็บแอปไว้กับเวอร์ชัน กด Save อย่างเดียวไม่พอ)';
+      : 'หลังบ้านยังเป็นรุ่นเก่า — วาง Payroll.gs ใหม่แล้วสร้าง Deployment ' +
+        '(หลังบ้านรายงานรุ่น: ' + รุ่นหลังบ้าน + ')';
     กล่องแจ้ง.innerHTML =
       '<div class="card" style="padding:12px;font-size:12.5px;color:var(--tx2)">' +
       '⚠️ ตัวกรองฝ่าย/ประเภท/แผนก ยังใช้ไม่ได้ — ' + esc(เหตุ) +
