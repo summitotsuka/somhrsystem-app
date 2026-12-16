@@ -1,5 +1,5 @@
 // รุ่นของไฟล์นี้ — ต้องตรงกับ APP_VERSION ใน index.html (ใช้ตรวจว่าโหลดไฟล์เก่าค้างอยู่ไหม)
-window.PAYROLL_JS_VERSION = '8.80.0';
+window.PAYROLL_JS_VERSION = '8.80.1';
 
 /* ═══════════════════════════════════════════════════════════════
  *  payroll.js — Frontend สลิปเงินเดือน (SOM HR System)
@@ -1113,7 +1113,11 @@ function payrepDeptNone() { PAYREP.fil.แผนก = {}; payrepFilChanged(); }
 //       filterReady อีกชั้น → ตอนอ่านทะเบียนไม่ได้แต่มีชิปค้าง
 //       จะส่งรหัสทุกคนออกไปแทนที่จะส่ง [] (ด่าน payfilrender ⑧ จับได้)
 function payrepใช้ชิป() {
-  if (!PAYREP.meta || PAYREP.meta.filterReady === false) return false;
+  // 🔑 ต้องเป็น true เป๊ะ ๆ — undefined แปลว่าหลังบ้านยังเป็นรุ่นเก่า
+  //    🚫 เดิมเขียน !== false ซึ่ง undefined ผ่านด้วย
+  //       → การ์ดวาดขึ้นมาแต่นับได้ 0 ทุกชิป ดูเหมือนตัวแปรไม่ตรง
+  //         ทั้งที่จริงคือหลังบ้านยังไม่ได้สร้าง Deployment ใหม่ (16 ธ.ค. 2569)
+  if (!PAYREP.meta || PAYREP.meta.filterReady !== true) return false;
   return filคัด(PAYREP.meta.people || [], PAYREP.fil).ใช้ตัวกรอง;
 }
 
@@ -1128,10 +1132,26 @@ function renderPayrepEmps(people) {
   if (!box) return;
 
   // ── การ์ดชิป ฝ่าย · ประเภท · แผนก ──
-  // ⚠️ ถ้าหลังบ้านอ่านทะเบียนไม่ได้ (filterReady=false) จะไม่วาดการ์ด
-  //    🔑 ดีกว่าวาดการ์ดเปล่า ๆ แล้วผู้ใช้เข้าใจว่า "ไม่มีใครอยู่แผนกนี้"
-  const พร้อม = !!(PAYREP.meta && PAYREP.meta.filterReady !== false && people.length > 1);
+  // ⚠️ ไม่พร้อมมีสองสาเหตุ ต้องแยกให้ผู้ใช้รู้ว่าต้องทำอะไร
+  //    🚫 วาดการ์ดเปล่า ๆ แย่ที่สุด — ผู้ใช้เข้าใจว่า "ไม่มีใครอยู่แผนกนี้"
+  const พร้อม = !!(PAYREP.meta && PAYREP.meta.filterReady === true && people.length > 1);
   const มีชิป = filวาดการ์ด('payrep', พร้อม, payrepDeptNone);
+  // ⚠️ ต้องอยู่ หลัง filวาดการ์ด — ตัวนั้นล้าง innerHTML ทิ้งเมื่อไม่พร้อม
+  //    🚫 เขียนก่อนจะถูกลบ (ด่าน payfilrender ⑨ จับได้ 16 ธ.ค. 2569)
+  const กล่องแจ้ง = document.getElementById('payrep-fil-card');
+  if (!พร้อม && PAYREP.meta && people.length > 1 && กล่องแจ้ง) {
+    // 🔑 บอกสาเหตุให้ตรง ไม่ใช่เงียบ
+    const เหตุ = (PAYREP.meta.filterReady === false)
+      ? (PAYREP.meta.filterError || 'อ่านทะเบียนพนักงานไม่ได้')
+      : 'หลังบ้านยังเป็นรุ่นเก่า — วางโค้ด Payroll.gs แล้วต้องสร้าง Deployment ใหม่ด้วย ' +
+        '(Apps Script ตรึงเว็บแอปไว้กับเวอร์ชัน กด Save อย่างเดียวไม่พอ)';
+    กล่องแจ้ง.innerHTML =
+      '<div class="card" style="padding:12px;font-size:12.5px;color:var(--tx2)">' +
+      '⚠️ ตัวกรองฝ่าย/ประเภท/แผนก ยังใช้ไม่ได้ — ' + esc(เหตุ) +
+      '<div style="color:var(--tx3);margin-top:4px">รายงานยังออกได้ตามปกติ ' +
+      'โดยรวมทุกคนในรายชื่อ</div></div>';
+  }
+
   let ผลกรอง = { ผ่าน: people, ตัดออก: 0, ใช้ตัวกรอง: false };
   if (มีชิป) {
     ผลกรอง = filคัด(people, PAYREP.fil);
